@@ -4,13 +4,16 @@
 
 A fully offline Android notepad for analysts and team leads. Each note can be linked to any number of persons and projects, or to none, and the notes are browsed through five perspectives: **All**, **Individual**, **Project**, **Date** and **Orphan**.
 
-> **Status: in development.** The non-UI core is built and verified on a real phone (Poco F7, Android 16): data layer, encryption, fingerprint unlock, backup and restore, crash safety and the lock gate (tasks T1–T14). The screens (T15–T21) are next. [SPEC.md](SPEC.md) §T shows every task and its status.
+> **Status: in daily use.** Version 2.6.0 runs with real notes on the owner's phone (Poco F7, Android 16). Every task in [SPEC.md](SPEC.md) §T is built and tested on that phone, except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
 
 ## What the app does
 
 - **Notes with links.** A note links to persons and projects. A note with neither is shown as "Orphaned".
 - **Five perspectives.** All notes; per person; per project; by date, with a month calendar; and orphans.
 - **Find things fast.** Filters, search, done/undone, "Overdue" for open notes past their date, and "(No data)" for empty notes.
+- **Lists that keep their place.** A new note shows at the top, and a scrolled list stays where you left it.
+- **Pickers that know your teams.** Adding a person lists the people of the note's projects first; "All people" and "All projects" return to everyone.
+- **People and projects you can tidy.** Rename or delete the person or project shown, from the ⋮ menu of the People and Projects tabs.
 - **Private by design.**
   - No internet permission at all. No analytics, crash reporting or ads.
   - Android Auto Backup and device-to-device transfer are off.
@@ -44,7 +47,7 @@ You need:
   sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;36.0.0"
   sdkmanager --licenses
   ```
-- **Git.** On Windows, Git for Windows, whose Git Bash runs the shell scripts in `config/`.
+- **Git.** On Windows, Git for Windows, whose Git Bash runs the shell scripts in `config/` and `dev/claude/`.
 
 Then:
 
@@ -58,13 +61,19 @@ echo 'sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk' > local.propertie
 
 The first build downloads Gradle and the libraries, so it needs internet. The app itself never does.
 
+**Signing the release app.** A release build updates the installed app only if it is signed with the same key; otherwise Android refuses the update, and uninstalling would delete the notes. That key is in `release key.zip`, so **keep this repository private**. [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §5 shows how to set it up on a new computer, either as the machine's debug key or, when other projects need that one, for Doro only through the `DORO_RELEASE_*` lines in `~/.gradle/gradle.properties`.
+
 ### Everyday commands
 
 ```sh
 ./gradlew :app:assembleDebug               # build the debug app (com.doro.organizer.debug)
 ./gradlew :app:installDebug                # install it on the connected phone
 ./gradlew :app:testDebugUnitTest           # JVM tests (pure Kotlin)
-./gradlew :app:connectedDebugAndroidTest   # instrumented tests on the phone over USB
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.doro.organizer.testing.PerfTest,com.doro.organizer.testing.RealBiometric
+                                           # instrumented tests on the phone over USB (without the speed tests and the
+                                           # tests that wait for a real finger on the sensor)
+sh dev/claude/phone-cooldown.sh && ./gradlew :app:connectedBenchmarkAndroidTest -PtestBuildType=benchmark -Pandroid.testInstrumentationRunnerArguments.annotation=com.doro.organizer.testing.PerfTest
+                                           # speed tests on the benchmark build, only on a cool phone (DEC-108)
 ./gradlew :app:lintRelease
 ./gradlew :app:verificationGates           # manifest permissions, 16 KB pages, release logs, banned dependencies
 sh config/check-schemas.sh                 # Room schema JSON gate
@@ -76,30 +85,35 @@ Anything that touches the encrypted database is tested on a real phone, never on
 
 1. On the phone, open Developer options and turn on **USB debugging**. On Xiaomi phones (HyperOS or MIUI), also turn on **Install via USB**, which needs a Mi account, and **USB debugging (Security settings)**.
 2. Connect the USB cable and allow the computer when the phone asks. `adb devices` should list the phone.
-3. Run `./gradlew :app:connectedDebugAndroidTest`.
+3. Add `android.injected.androidTest.leaveApksInstalledAfterRun=true` to your `~/.gradle/gradle.properties`, so the test apps stay installed between runs.
+4. Run the instrumented tests (the command above).
 
 What to expect:
 
-- The run installs four packages: the app, the test app and two test helpers. **HyperOS asks you to confirm each install and cancels it after about 12 seconds**, so watch the phone and tap *Install*. Automated taps are blocked by the system.
-- The full suite has about 875 tests and takes about 45 minutes. Each test runs in a fresh, cleared copy of the debug app, and only the debug app's data is wiped. Gradle uninstalls the test packages at the end.
-- Don't open the debug app while tests run.
+- **Install popups.** The first run installs four packages: the debug app, its test app and two test helpers. **HyperOS asks you to confirm each first install and cancels it after about 12 seconds**, so watch the phone and tap *Install*. Automated taps are blocked by the system. Later runs update the installed apps without asking.
+- **Switching computers.** Test apps signed by another computer's debug key cannot be updated. Uninstall the debug app and its test app first; that deletes test data only.
+- **Size.** The suite has about 1,200 tests. Each test runs in a fresh, cleared copy of the debug app, and only the debug app's data is wiped. A full run is best done in chunks by package.
+- **What never gets touched.** The release app (`com.doro.organizer`) and its notes, by any test.
+- **Don't open the debug app while tests run.**
 
 The handoff notes cover two more loops in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §4:
 - **By hand:** install, launch, read logs and inspect the screen over adb.
-- **Fewer install popups:** a test loop that keeps the packages installed.
+- **Fewer install popups:** a test loop through `am instrument` with the packages kept installed.
 
 ## Project layout
 
 | Path | Contents |
 |---|---|
 | `app/` | The app (single module), package `com.doro.organizer`, with its JVM, instrumented and shared test sources |
-| `app/schemas/` | Room schema JSON of every database version (committed, never edited) |
+| `app/schemas/` | Room schema JSON of every database version (committed, never edited; version 1 is released) |
 | `build-logic/` | Build-only Gradle plugin with the verification gates |
 | `config/` | Gate configuration (permission allowlist, banned dependencies, native-library allowlist) and the schema scripts |
 | `docs/` | Design documents (below) |
 | `SPEC.md` | Build contract: invariants (§V) and ordered tasks with status (§T); encoding in [FORMAT.md](FORMAT.md) |
 | `CLAUDE.md` | Working rules for Claude Code in this repo |
-| `dev/claude/` | How the build is run with Claude Code: [handoff notes](dev/claude/HANDOFF.md), build workflows, docs checker |
+| `dev/claude/` | How the build is run with Claude Code: [handoff notes](dev/claude/HANDOFF.md), build workflows, docs checker, the phone cool-down script |
+| `REQUEST_AND_SUGGESTION.md` | The owner's requests and suggestions from real use (2026-11-24) |
+| `release key.zip` | The signing key of the owner's installed app, with a README (DEC-109). Never make this repository public |
 
 ## Design documents
 
@@ -112,13 +126,12 @@ The handoff notes cover two more loops in [dev/claude/HANDOFF.md](dev/claude/HAN
 | [docs/security.md](docs/security.md) | Keys, passwords, fingerprint unlock, screenshot protection, manifest, logging |
 | [docs/db-lifecycle.md](docs/db-lifecycle.md) | Database files, open and verify, backup, restore, encryption changes, corruption and crash safety |
 | [docs/testing.md](docs/testing.md) | Test layers, invariant catalog, gates, device facts, manual QA checklist |
+| [docs/future-features.md](docs/future-features.md) | Deferred, wanted and dropped ideas, each with its size and the rules it touches |
 
 ## Working on it with Claude Code
 
-Open a terminal in the repo root and start Claude Code; it reads [CLAUDE.md](CLAUDE.md) on its own. The next task is the first open (`.`) row of [SPEC.md](SPEC.md) §T.
+Open a terminal in the repo root and start Claude Code. It reads [CLAUDE.md](CLAUDE.md) on its own, and every session begins with the start-up checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0: pull, read, verify, then plan the next tasks with the owner.
 
-Today the order is:
-1. **T24:** the fingerprint-slot fix, DEC-98.
-2. **T15–T21:** the screens and release hardening.
-3. **T22:** the full phone test run.
-4. **T23:** the manual QA checklist on the phone.
+- **Open tasks:** T23, the manual QA checklist on the phone with the owner, and T27, the owner's own release key, whenever the owner makes it.
+- **New features:** picked with the owner from [docs/future-features.md](docs/future-features.md), then designed into SPEC.md rows before they are built.
+- **Two laptops, one repository:** work on one at a time; `git pull` before starting and push when done.
