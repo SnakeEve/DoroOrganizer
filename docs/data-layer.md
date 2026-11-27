@@ -588,7 +588,7 @@ Associate: `NoteRepository.associate(noteIds, personIds, projectIds, newPersons,
 4. `gained` = distinct note ids of the pairs whose returned rowid is not `-1`; run `UPDATE notes SET updated_at = :now WHERE id IN (:chunk)` (`NoteDao.bump`) over `gained` (DEC-21).
 5. Return `BatchResult(selected = noteIds.size, changed = gained.size)`.
 
-Set date: `NoteRepository.setDate(noteIds, date: Long?): AppResult<BatchResult>`, where `null` means "Remove date". `date` must satisfy INV-5 (`require`). `IS NOT` compares NULL as a value, so only rows whose date actually changes are written and bumped; `changed` is the sum of affected rows.
+Set date: `NoteRepository.setDate(noteIds, date: Long?): AppResult<BatchResult>`, where `null` means "Remove date", which the list calls only after its confirmation ([ui.md § 8.18](ui.md#818-batch-remove-date-dec-36), DEC-36). `date` must satisfy INV-5 (`require`). `IS NOT` compares NULL as a value, so only rows whose date actually changes are written and bumped; `changed` is the sum of affected rows.
 
 ```sql
 UPDATE notes SET date = :date, updated_at = :now WHERE id IN (:chunk) AND date IS NOT :date;
