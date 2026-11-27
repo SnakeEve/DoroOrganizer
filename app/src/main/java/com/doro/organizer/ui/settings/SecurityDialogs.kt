@@ -23,6 +23,7 @@ import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.time.AppTime
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.PasswordDialogProperties
 import com.doro.organizer.ui.common.PasswordField
 import com.doro.organizer.ui.common.SecureDialogWindow
@@ -98,7 +99,7 @@ internal fun KeyChangeDialog(
         onDismissRequest = onDismiss,
         properties = if (asksCurrent || flow.asksNew) PasswordDialogProperties else DialogProperties(),
         modifier = Modifier.testTag("key_change_dialog"),
-        title = { Text(stringResource(texts.title)) },
+        title = { DialogTitle(stringResource(texts.title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {
@@ -201,7 +202,7 @@ internal fun LockPasswordDialog(
         onDismissRequest = onDismiss,
         properties = PasswordDialogProperties,
         modifier = Modifier.testTag(texts.tag),
-        title = { Text(stringResource(texts.title)) },
+        title = { DialogTitle(stringResource(texts.title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {

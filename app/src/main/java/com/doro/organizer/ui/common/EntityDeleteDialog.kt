@@ -31,7 +31,7 @@ fun EntityDeleteDialog(
         .joinToString(" ")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { DialogTitle(title) },
         text = { SecureDialogWindow { DialogContent { Text(body) } } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         confirmButton = { DestructiveButton(onConfirm) },

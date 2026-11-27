@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.doro.organizer.R
 import com.doro.organizer.model.DateRules
 import com.doro.organizer.ui.common.DateFormats
+import com.doro.organizer.ui.common.DateRangePickerDialogTitle
 import com.doro.organizer.ui.common.DaySelection
 import com.doro.organizer.ui.common.SecureDialogWindow
 import java.time.LocalDate
@@ -118,6 +119,12 @@ internal fun RangePickerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
-        SecureDialogWindow { DateRangePicker(state = state, modifier = Modifier.weight(1f)) }
+        SecureDialogWindow {
+            DateRangePicker(
+                state = state,
+                modifier = Modifier.weight(1f),
+                title = { DateRangePickerDialogTitle(state) },
+            )
+        }
     }
 }

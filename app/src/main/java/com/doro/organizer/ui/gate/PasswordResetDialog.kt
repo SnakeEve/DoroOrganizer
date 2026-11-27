@@ -26,6 +26,7 @@ import com.doro.organizer.core.password.PasswordCheck
 import com.doro.organizer.core.password.checkNewPassword
 import com.doro.organizer.core.result.InputRule
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.FieldMessage
 import com.doro.organizer.ui.common.PasswordField
 import com.doro.organizer.ui.common.SecureDialogWindow
@@ -63,7 +64,7 @@ internal fun PasswordResetDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.pw_reset_title)) },
+        title = { DialogTitle(stringResource(R.string.pw_reset_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {

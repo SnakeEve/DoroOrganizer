@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -41,7 +40,9 @@ import com.doro.organizer.R
 import com.doro.organizer.model.DateFilter
 import com.doro.organizer.model.DateRules
 import com.doro.organizer.ui.common.DateFormats
+import com.doro.organizer.ui.common.DatePickerDialogTitle
 import com.doro.organizer.ui.common.SecureDialogWindow
+import com.doro.organizer.ui.common.dialogTitle
 import java.time.LocalDate
 
 /**
@@ -66,7 +67,7 @@ internal fun DateFilterSheet(
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Text(
                     text = stringResource(R.string.date_filter_title),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).dialogTitle(),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Column(Modifier.selectableGroup()) {
@@ -192,6 +193,8 @@ internal fun DateEndPickerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
-        SecureDialogWindow { DatePicker(state = state, showModeToggle = true) }
+        SecureDialogWindow {
+            DatePicker(state = state, title = { DatePickerDialogTitle(state) }, showModeToggle = true)
+        }
     }
 }

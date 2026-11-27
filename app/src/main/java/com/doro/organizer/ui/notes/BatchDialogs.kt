@@ -1,6 +1,5 @@
 package com.doro.organizer.ui.notes
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -17,10 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.doro.organizer.R
 import com.doro.organizer.model.DateRules
+import com.doro.organizer.ui.common.DatePickerTitlePadding
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.NoteRowUi
 import com.doro.organizer.ui.common.SecureDialogWindow
 import java.time.LocalDate
@@ -70,10 +70,10 @@ internal fun SetDateDialog(
             DatePicker(
                 state = state,
                 title = {
-                    // The padding of the picker's default title, which this one replaces.
-                    Text(
+                    // At the padding of the picker's default title, which this one replaces.
+                    DialogTitle(
                         text = stringResource(R.string.dialog_set_date_title),
-                        modifier = Modifier.padding(PaddingValues(start = 24.dp, end = 12.dp, top = 16.dp)),
+                        modifier = Modifier.padding(DatePickerTitlePadding),
                     )
                 },
                 showModeToggle = true,
@@ -90,7 +90,7 @@ internal fun SetDateDialog(
 internal fun BatchDeleteDialog(count: Int, running: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(pluralStringResource(R.plurals.dialog_batch_delete_title, count, count)) },
+        title = { DialogTitle(pluralStringResource(R.plurals.dialog_batch_delete_title, count, count)) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.dialog_irreversible)) } } },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !running) { Text(stringResource(R.string.action_cancel)) }

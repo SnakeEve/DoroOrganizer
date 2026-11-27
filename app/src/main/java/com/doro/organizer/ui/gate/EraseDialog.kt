@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.doro.organizer.R
 import com.doro.organizer.model.TextWhitespace
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.SecureDialogWindow
 import java.util.Locale
 
@@ -37,7 +38,7 @@ internal fun EraseDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val word = stringResource(R.string.erase_word)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.erase_title)) },
+        title = { DialogTitle(stringResource(R.string.erase_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {

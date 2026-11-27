@@ -18,6 +18,7 @@ import com.doro.organizer.data.maintenance.MaintenanceStatus
 import com.doro.organizer.security.SlotOffer
 import com.doro.organizer.session.GateState
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.HostPlace
 import com.doro.organizer.ui.common.HostView
 import com.doro.organizer.ui.common.SecureDialogWindow
@@ -80,7 +81,7 @@ private fun AutoOffNotice(onOk: () -> Unit) {
     AlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.lock_auto_off_title)) },
+        title = { DialogTitle(stringResource(R.string.lock_auto_off_title)) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.lock_auto_off_body)) } } },
         confirmButton = { TextButton(onClick = onOk) { Text(stringResource(R.string.action_ok)) } },
     )
@@ -92,7 +93,7 @@ private fun KekNotice(onBackUpNow: () -> Unit, onOk: () -> Unit) {
     AlertDialog(
         onDismissRequest = onOk,
         modifier = Modifier.testTag("kek_notice"),
-        title = { Text(stringResource(R.string.kek_notice_title)) },
+        title = { DialogTitle(stringResource(R.string.kek_notice_title)) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.kek_notice_body)) } } },
         dismissButton = { TextButton(onClick = onOk) { Text(stringResource(R.string.action_ok)) } },
         confirmButton = { TextButton(onClick = onBackUpNow) { Text(stringResource(R.string.action_backup_now)) } },
@@ -112,7 +113,7 @@ private fun SlotOfferDialog(offer: SlotOffer, graph: UiGraph) {
         onDismissRequest = decline,
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
         modifier = Modifier.testTag("slot_offer"),
-        title = { Text(stringResource(R.string.slot_offer_title)) },
+        title = { DialogTitle(stringResource(R.string.slot_offer_title)) },
         text = {
             SecureDialogWindow {
                 val body = when (offer) {

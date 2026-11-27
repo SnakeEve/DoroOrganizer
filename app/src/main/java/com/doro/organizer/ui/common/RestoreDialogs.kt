@@ -35,7 +35,7 @@ internal fun RestoreCheckingDialog(fraction: Float?, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.restore_checking)) },
+        title = { DialogTitle(stringResource(R.string.restore_checking)) },
         text = {
             SecureDialogWindow {
                 DialogContent {
@@ -59,7 +59,7 @@ internal fun RestoreBackupPasswordDialog(retry: Boolean, onAnswer: (CharArray?) 
     AlertDialog(
         onDismissRequest = { onAnswer(null) },
         properties = PasswordDialogProperties,
-        title = { Text(stringResource(R.string.restore_password_title)) },
+        title = { DialogTitle(stringResource(R.string.restore_password_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {
@@ -98,7 +98,7 @@ internal fun RestoreDatabasePasswordDialog(error: AppError?, appTime: AppTime, o
     AlertDialog(
         onDismissRequest = { onAnswer(null) },
         properties = PasswordDialogProperties,
-        title = { Text(stringResource(R.string.restore_db_password_title)) },
+        title = { DialogTitle(stringResource(R.string.restore_db_password_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {
@@ -131,7 +131,7 @@ internal fun RestoreDatabasePasswordDialog(error: AppError?, appTime: AppTime, o
 internal fun RestoreConfirmDialog(preview: RestorePreview, onAnswer: (Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        title = { Text(stringResource(R.string.restore_confirm_title)) },
+        title = { DialogTitle(stringResource(R.string.restore_confirm_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {
@@ -175,7 +175,7 @@ fun MessageDialog(title: String, paragraphs: List<UiText>, appTime: AppTime, onC
     val resources = LocalResources.current
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(title) },
+        title = { DialogTitle(title) },
         text = { SecureDialogWindow { DialogContent { paragraphs.forEach { Text(resources.resolve(it, appTime)) } } } },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_ok)) } },
     )

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.doro.organizer.R
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.PasswordDialogProperties
 import com.doro.organizer.ui.common.SecureDialogWindow
 
@@ -18,7 +19,7 @@ internal fun PlainBackupWarningDialog(onConfirm: () -> Unit, onDismiss: () -> Un
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("backup_plain_warning"),
-        title = { Text(stringResource(R.string.backup_plain_title)) },
+        title = { DialogTitle(stringResource(R.string.backup_plain_title)) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.backup_plain_body)) } } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.action_backup_anyway)) } },
@@ -36,7 +37,7 @@ internal fun BackupPasswordDialog(share: Boolean, onConfirm: (CharArray) -> Unit
         onDismissRequest = onDismiss,
         properties = PasswordDialogProperties,
         modifier = Modifier.testTag("backup_password_dialog"),
-        title = { Text(stringResource(R.string.backup_password_title)) },
+        title = { DialogTitle(stringResource(R.string.backup_password_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) {
                 DialogContent {
@@ -64,7 +65,7 @@ internal fun BackupPasswordDialog(share: Boolean, onConfirm: (CharArray) -> Unit
 internal fun BackupOfferDialog(onBackUp: () -> Unit, onSkip: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.pw_backup_offer_title)) },
+        title = { DialogTitle(stringResource(R.string.pw_backup_offer_title)) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.pw_backup_offer_body)) } } },
         dismissButton = { TextButton(onClick = onSkip) { Text(stringResource(R.string.action_skip)) } },
         confirmButton = { TextButton(onClick = onBackUp) { Text(stringResource(R.string.action_backup_now)) } },

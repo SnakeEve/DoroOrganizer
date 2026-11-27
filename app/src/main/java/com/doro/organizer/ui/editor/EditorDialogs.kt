@@ -33,10 +33,13 @@ import com.doro.organizer.R
 import com.doro.organizer.model.DateRules
 import com.doro.organizer.model.EntityKind
 import com.doro.organizer.ui.LocalUiGraph
+import com.doro.organizer.ui.common.DatePickerDialogTitle
 import com.doro.organizer.ui.common.DestructiveButton
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.EntityDeleteDialog
 import com.doro.organizer.ui.common.SecureDialogWindow
+import com.doro.organizer.ui.common.dialogTitle
 
 /** The dialog or sheet that [EditorUiState.dialog] names (ui.md § 6.14); each is composed by the editor. */
 @Composable
@@ -62,7 +65,7 @@ internal fun EditorDialogs(state: EditorUiState, vm: EditorViewModel) {
 private fun DeleteNoteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.dialog_delete_note_title)) },
+        title = { DialogTitle(stringResource(R.string.dialog_delete_note_title)) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.dialog_irreversible)) } } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         confirmButton = { DestructiveButton(onConfirm) },
@@ -92,7 +95,9 @@ private fun EditorDateDialog(state: EditorUiState, onConfirm: (Long) -> Unit, on
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
-        SecureDialogWindow { DatePicker(state = pickerState, showModeToggle = true) }
+        SecureDialogWindow {
+            DatePicker(state = pickerState, title = { DatePickerDialogTitle(pickerState) }, showModeToggle = true)
+        }
     }
 }
 
@@ -110,7 +115,7 @@ private fun UnlinkSheet(state: EditorUiState, onUnlink: (EntityKind, LinkChip) -
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Text(
                     text = stringResource(R.string.unlink_title),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).dialogTitle(),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 UnlinkSection(R.string.assoc_people, state.people) { onUnlink(EntityKind.Person, it) }

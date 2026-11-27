@@ -35,6 +35,7 @@ import com.doro.organizer.model.MAX_NAME_CHARS
 import com.doro.organizer.model.TextWhitespace
 import com.doro.organizer.model.capCharsLength
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.EntityDeleteDialog
 import com.doro.organizer.ui.common.NoPersonalizedLearning
 import com.doro.organizer.ui.common.SecureDialogWindow
@@ -134,7 +135,7 @@ internal fun RenameEntityDialog(
     val title = if (kind == EntityKind.Person) R.string.dialog_rename_person_title else R.string.dialog_rename_project_title
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(title)) },
+        title = { DialogTitle(stringResource(title)) },
         text = {
             SecureDialogWindow {
                 DialogContent {

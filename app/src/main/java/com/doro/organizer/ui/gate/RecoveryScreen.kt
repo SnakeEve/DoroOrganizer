@@ -29,6 +29,7 @@ import com.doro.organizer.core.result.AppError
 import com.doro.organizer.data.maintenance.MaintenanceOrigin
 import com.doro.organizer.ui.GateGraph
 import com.doro.organizer.ui.common.DialogContent
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.MaintenanceStatusHost
 import com.doro.organizer.ui.common.MessageDialog
 import com.doro.organizer.ui.common.SecureDialogWindow
@@ -107,7 +108,7 @@ internal fun RecoveryScreen(recovery: Recovery, graph: GateGraph) {
 internal fun StartFreshDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.start_fresh_title)) },
+        title = { DialogTitle(stringResource(R.string.start_fresh_title)) },
         text = {
             SecureDialogWindow(hideOverlays = true) { DialogContent { Text(stringResource(R.string.start_fresh_body)) } }
         },

@@ -2,10 +2,12 @@ package com.doro.organizer.ui
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -32,6 +34,7 @@ import com.doro.organizer.session.Resume
 import com.doro.organizer.testing.EditorUi
 import com.doro.organizer.testing.GateUi
 import com.doro.organizer.testing.ListComposeTest
+import com.doro.organizer.testing.ListWindow
 import com.doro.organizer.testing.ScriptedGateComposeTest
 import com.doro.organizer.testing.TAB_LABELS
 import com.doro.organizer.testing.assertNotCutOff
@@ -60,6 +63,9 @@ import org.junit.runner.RunWith
  * overflow menu and its rename dialog (DEC-113); a row is one merged node and its checkbox a separate node with
  * `Role.Checkbox`. The font scale is set in the activity's configuration (`atFontScale`), which also reaches the
  * dialog windows.
+ *
+ * testing.md I-68 (DEC-116; ui.md § 8.1, § 12.2): the title of every dialog and sheet window that `visitListWindows`,
+ * `visitShellDialogs` and `dialogCatalog` open is a heading, so TalkBack's heading navigation reaches it.
  */
 @RunWith(Enclosed::class)
 class AccessibilityTest {
@@ -68,6 +74,14 @@ class AccessibilityTest {
         @Test
         fun rowsCalendarEditorAndTheirDialogsSheetsAndMenus_everyClickable_hasA48dpTouchTarget() =
             visitListWindows { name, _ -> ui.assertEveryClickableHasATouchTarget(name) }
+
+        /** I-68: every window of the `ListWindow.Dialog` stops, the date filter sheet below its end picker included. */
+        @Test
+        fun listAndEditorDialogsAndSheets_everyTitle_isAHeading() {
+            val titles = TitleHeadings()
+            visitListWindows { name, window -> if (window == ListWindow.Dialog) titles.check(compose, name) }
+            titles.assertEveryOneIsAHeading(windows = LIST_DIALOG_WINDOWS)
+        }
 
         @Test
         fun aRow_isOneMergedNode_andItsCheckbox_aSeparateCheckboxNode() {
@@ -250,6 +264,21 @@ class AccessibilityTest {
             }
         }
 
+        /** I-68: the four shell dialogs, then every dialog of the catalog, each shown alone. */
+        @Test
+        fun dialogs_everyTitle_isAHeading() {
+            scene.launch(GateState.Ready)
+            ui.awaitShell()
+            val titles = TitleHeadings()
+            visitShellDialogs { name -> titles.check(compose, name) }
+
+            for (dialog in dialogCatalog(scene.time, app.container.dispatchers)) {
+                showDialog(dialog.content)
+                titles.check(compose, dialog.name)
+            }
+            titles.assertEveryOneIsAHeading(windows = GATES_DIALOG_WINDOWS)
+        }
+
         @Test
         fun atTwiceTheFontScale_theOfferTheKekNoticeAndRestoreFromBackup_stayWholeAndReachable() = atFontScale(2f) {
             scene.lock.kekNotice.value = true
@@ -319,10 +348,56 @@ class AccessibilityTest {
     }
 
     private companion object {
+        // The dialog windows testing.md I-68 names, so a visit that stops opening one fails (DEC-116: a dialog that
+        // no visitor opens goes unchecked).
+        const val GATES_DIALOG_WINDOWS = 26
+        const val LIST_DIALOG_WINDOWS = 12
+
         /** Laid out at twice the font scale and not cut off (ui.md § 12.5). */
         fun assertWhole(layout: TextLayoutResult) {
             assertEquals(2f, layout.layoutInput.density.fontScale)
             layout.assertNotCutOff()
+        }
+
+        /**
+         * I-68 over the visits of one test. [check] looks at every open dialog window, a node with `IsDialog` and its
+         * descendants in the unmerged tree, and takes its topmost text of non-zero size as the window's title, since
+         * every title of the app sits above its window's other texts. The top is the unclipped `positionInRoot`, so
+         * a title that a visit left scrolled out of its sheet (`performScrollTo`) still counts as the title. A visit
+         * without a dialog window fails at once.
+         */
+        class TitleHeadings {
+            private var checked = 0
+            private val notHeadings = mutableListOf<String>()
+
+            fun check(compose: SemanticsNodeInteractionsProvider, name: String) {
+                val open = compose.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue("$name: no dialog window is open", open.isNotEmpty())
+                checked += open.size
+                for (window in open) {
+                    val title = window.texts()
+                        .filter { it.size.width > 0 && it.size.height > 0 }
+                        .minByOrNull { it.positionInRoot.y }
+                    when {
+                        title == null -> notHeadings += "$name: no text"
+                        SemanticsProperties.Heading !in title.config ->
+                            notHeadings += "$name: ${title.config[SemanticsProperties.Text].joinToString()}"
+                    }
+                }
+            }
+
+            /** The one assertion of a test: every title is a heading, over exactly [windows] dialog windows. */
+            fun assertEveryOneIsAHeading(windows: Int) = assertEquals(
+                "dialog and sheet titles that are no heading, and the windows checked (I-68)",
+                emptyList<String>() to windows,
+                notHeadings.toList() to checked,
+            )
+        }
+
+        /** This node and its descendants that carry a text. */
+        fun SemanticsNode.texts(): Sequence<SemanticsNode> = sequence {
+            if (SemanticsProperties.Text in config) yield(this@texts)
+            for (child in children) yieldAll(child.texts())
         }
     }
 }

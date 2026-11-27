@@ -26,6 +26,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.doro.organizer.R
 import com.doro.organizer.core.coroutines.AppDispatchers
+import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.SecureDialogWindow
 import kotlinx.coroutines.withContext
 
@@ -49,7 +50,7 @@ internal fun OpenSourceNoticesDialog(dispatchers: AppDispatchers, onClose: () ->
                 modifier = Modifier.fillMaxSize().semantics { paneTitle = title },
                 topBar = {
                     TopAppBar(
-                        title = { Text(title) },
+                        title = { DialogTitle(title) },
                         navigationIcon = {
                             IconButton(onClick = onClose) {
                                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close))
