@@ -1,12 +1,17 @@
 package com.doro.organizer.testapk
 
 import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.DeviceTestBuilder
 import com.android.build.api.variant.ScopedArtifacts
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.TaskProvider
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 /**
  * DEC-103 (5): for the minified build types whose instrumented tests run in the app's process, `qa` and `benchmark`,
@@ -15,7 +20,7 @@ import org.gradle.api.Project
  * `-PtestBuildType` build type alone ([TestApkKeepRules.appliesTo]). The task reads the variant's own R8 configuration
  * files to tell whether R8 obfuscates it (`qa`) or not (`benchmark`, `-dontobfuscate`). `release` never gets one; its
  * R8 configuration stays as DEC-13 sets it, and the `release-logs` gate fails a release configuration that holds
- * generated rules.
+ * generated rules. For `benchmark` it also registers the `benchmark-keeps` gate ([CheckLibraryKeepsTask], DEC-103 (6)).
  */
 class TestApkKeepRulesPlugin : Plugin<Project> {
     override fun apply(project: Project) {
@@ -36,7 +41,10 @@ class TestApkKeepRulesPlugin : Plugin<Project> {
         }
         val allowlist = project.isolated.rootProject.projectDirectory.file("config/test-apk-missing-references.txt")
         val android = project.extensions.getByType(ApplicationExtension::class.java)
+        // Set by the release variant's callback, so the gate's wiring does not depend on the order of the variants.
+        val releaseMapping = project.objects.fileProperty()
         components.onVariants { variant ->
+            if (variant.buildType == "release") releaseMapping.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE))
             val testApk = variant.deviceTests[DeviceTestBuilder.ANDROID_TEST_TYPE]
             if (!TestApkKeepRules.appliesTo(variant.buildType, variant.isMinifyEnabled, testApk != null)) return@onVariants
             val task = project.tasks.register(
@@ -63,6 +71,29 @@ class TestApkKeepRulesPlugin : Plugin<Project> {
             checkNotNull(testApk).artifacts.forScope(ScopedArtifacts.Scope.ALL).use(task)
                 .toGet(ScopedArtifact.CLASSES, GenerateTestApkKeepRulesTask::testApkJars, GenerateTestApkKeepRulesTask::testApkDirectories)
             variant.proguardFiles.add(task.flatMap { it.keepRules })
+            if (variant.buildType == "benchmark") registerLibraryKeepsCheck(project, task, releaseMapping)
+        }
+    }
+
+    /**
+     * `checkBenchmarkLibraryKeeps`, the `benchmark-keeps` gate (DEC-103 (6)), which exists only with
+     * `-PtestBuildType=benchmark`. `verificationGates` and the `perf` job's `connectedBenchmarkAndroidTest` depend on it;
+     * both are matched by name when they are realized, whichever plugin or callback registers them.
+     */
+    private fun registerLibraryKeepsCheck(
+        project: Project,
+        rules: TaskProvider<GenerateTestApkKeepRulesTask>,
+        releaseMapping: Provider<RegularFile>,
+    ) {
+        val check = project.tasks.register("checkBenchmarkLibraryKeeps", CheckLibraryKeepsTask::class.java) {
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            description = "Fails on library members the benchmark test-APK keep rules keep and the release app drops (DEC-103 (6))."
+            keepRules.set(rules.flatMap { it.keepRules })
+            this.releaseMapping.set(releaseMapping)
+            libraryKeepsList.set(project.isolated.rootProject.projectDirectory.file(LibraryKeeps.LIST))
+        }
+        project.tasks.configureEach {
+            if (name == "verificationGates" || name == "connectedBenchmarkAndroidTest") dependsOn(check)
         }
     }
 
