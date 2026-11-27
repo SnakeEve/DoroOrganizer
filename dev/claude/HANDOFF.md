@@ -65,7 +65,7 @@ For Claude Code on any machine that continues this build, and for the owner. Rea
     - T32 = R-4b F-b1: the delete picker lists an entity created earlier in the same edit under "Linked to this note".
     - T33 = R-1 F4: dialog and sheet titles are TalkBack headings (DEC-116).
     - T34 = X-5: a confirmation before batch "Remove date".
-    - T35 = BL-11-gate: the `benchmark-keeps` build gate. Its design sized it M, not the S that was listed. M is the default, and the owner judges that scope at sign-off (DEC-103 (6)).
+    - T35 = BL-11-gate: the `benchmark-keeps` build gate. Its design sized it M, not the S that was listed; the owner chose M on 2026-11-28 (DEC-103 (6)).
 
     They are built one task per run with `phone: false`, runTag `n27`, because the phone is with another session until the weekend. Their device tests and owed device red runs run at the weekend with T23 (section 3, Owed red runs). No version bump until a build is installed on the phone (DEC-115).
   - **T23** with the owner and the phone, covering the backlog fixes and the R features (Q26): the manual QA checklist (testing.md § 10, with M-28 to M-31 for T28 to T31), M-27 on the `qa` build, L-10 over the M-20 fixtures, the visual check of the icons drawn offline in T16–T19, the setup checks T22 moved into the M-items (M-01, M-10, M-11, M-18 with the one-word 200,000-character note and P-8, M-21, M-22), and a full `device-tests` run on the final code (decided by the owner on 2026-11-25; baseline: the 1,211-test regression of 2026-11-25 above, plus the tests T28 to T31 added). Every perf run starts with `sh dev/claude/phone-cooldown.sh` (DEC-108) and records the `benchmark` keep-rules hash it ran with (DEC-103, testing.md § 9).
