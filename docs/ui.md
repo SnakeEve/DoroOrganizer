@@ -1343,7 +1343,7 @@ Shown by "Rename…" in the overflow menu of People and Projects for the entity 
 - "Remove date" calls `NoteListViewModel.removeDateOfSelection()`, which acts only while this dialog (`ListDialog.RemoveDate`, section 3.10) is open, and runs `NoteRepository.setDate(noteIds, null)`: one call, one transaction (DEC-36). While it runs the dialog stays with both buttons disabled, and a second confirm does nothing; success ends selection mode with "Date removed from N notes"; a failure closes the dialog, keeps the selection and shows its `AppError` text in a Long snackbar.
 - "Cancel", Back and a tap outside close it (`closeDialog()`): nothing is written, the selection stays and the picker does not come back; "Set date…" opens the picker again.
 - The `text` slot is wrapped in `SecureDialogWindow` without `hideOverlays` (section 8.1, DEC-102); `DialogProperties` keep their defaults, and `securePolicy` stays `Inherit` (DEC-67).
-- Composable: `RemoveDateDialog(count, running, onConfirm, onDismiss)` in `ui/notes/BatchDialogs.kt`, beside `BatchDeleteDialog`.
+- Composable: `RemoveDateDialog(count, running, onConfirm, onDismiss)` in `ui/notes/BatchDialogs.kt`, beside `BatchDeleteDialog`; both render the file's private `BatchConfirmDialog(title, confirm, running, onConfirm, onDismiss)` (title, `dialog_irreversible` in `SecureDialogWindow` without `hideOverlays`, "Cancel" and the destructive confirm), so `BatchDeleteDialog` looks and acts as before.
 
 Outcome: section 5.3.
 
