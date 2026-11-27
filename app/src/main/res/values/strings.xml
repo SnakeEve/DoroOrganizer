@@ -125,6 +125,10 @@
         <item quantity="one">Delete %d note?</item>
         <item quantity="other">Delete %d notes?</item>
     </plurals>
+    <plurals name="dialog_remove_date_title">
+        <item quantity="one">Remove the date from %d note?</item>
+        <item quantity="other">Remove the date from %d notes?</item>
+    </plurals>
     <string name="dialog_irreversible">This cannot be undone.</string>
 
     <!-- Editor (ui.md § 11.6). -->

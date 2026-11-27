@@ -14,6 +14,7 @@ internal fun ListDialog.toKey(): String = when (this) {
     is ListDialog.DateEndPicker -> "$END_PICKER:${end.name}"
     ListDialog.RangePicker -> "RangePicker"
     ListDialog.SetDate -> "SetDate"
+    ListDialog.RemoveDate -> "RemoveDate"
     ListDialog.BatchDelete -> "BatchDelete"
     is ListDialog.Rename -> "$RENAME:$id"
     is ListDialog.DeleteEntity -> "$DELETE_ENTITY:$id"
@@ -47,6 +48,7 @@ private fun bareDialogOf(name: String): ListDialog? = when (name) {
     "DateFilterSheet" -> ListDialog.DateFilterSheet
     "RangePicker" -> ListDialog.RangePicker
     "SetDate" -> ListDialog.SetDate
+    "RemoveDate" -> ListDialog.RemoveDate
     "BatchDelete" -> ListDialog.BatchDelete
     else -> null
 }

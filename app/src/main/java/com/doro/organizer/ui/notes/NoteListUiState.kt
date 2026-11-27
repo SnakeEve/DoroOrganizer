@@ -113,6 +113,9 @@ sealed interface ListDialog {
     /** The batch date picker of selection mode (ui.md § 5.3). */
     data object SetDate : ListDialog
 
+    /** The confirmation of the batch date picker's "Remove date", which replaces that picker (ui.md § 8.18, DEC-36). */
+    data object RemoveDate : ListDialog
+
     /** The batch delete confirmation of selection mode (ui.md § 8.3). */
     data object BatchDelete : ListDialog
 

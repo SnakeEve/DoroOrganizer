@@ -31,8 +31,9 @@ internal fun sharedDate(rows: List<NoteRowUi>, selection: Set<Long>): LocalDate?
 
 /**
  * "Set date" of selection mode (ui.md § 5.3): a `DatePickerDialog` that starts on [shared], else with no day selected
- * on the month of [today]. OK sets the picked day and "Remove date" removes the date, both through [onSet]; picker
- * millis convert with UTC (DEC-26). The buttons are disabled while the action runs (ui.md § 8.1).
+ * on the month of [today]. OK sets the picked day through [onSet], picker millis converted with UTC (DEC-26); "Remove
+ * date" asks first through [onRemoveDate] (ui.md § 8.18, DEC-36). The buttons are disabled while the action runs
+ * (ui.md § 8.1).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,7 +41,8 @@ internal fun SetDateDialog(
     shared: LocalDate?,
     today: LocalDate,
     running: Boolean,
-    onSet: (epochDay: Long?) -> Unit,
+    onSet: (epochDay: Long) -> Unit,
+    onRemoveDate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val state = rememberDatePickerState(
@@ -59,7 +61,7 @@ internal fun SetDateDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { onSet(null) }, enabled = !running) {
+                TextButton(onClick = onRemoveDate, enabled = !running) {
                     Text(stringResource(R.string.action_remove_date))
                 }
                 TextButton(onClick = onDismiss, enabled = !running) { Text(stringResource(R.string.action_cancel)) }
@@ -87,10 +89,45 @@ internal fun SetDateDialog(
  * destructive. The buttons are disabled while the delete runs (ui.md § 8.1).
  */
 @Composable
-internal fun BatchDeleteDialog(count: Int, running: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun BatchDeleteDialog(count: Int, running: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) =
+    BatchConfirmDialog(
+        title = pluralStringResource(R.plurals.dialog_batch_delete_title, count, count),
+        confirm = stringResource(R.string.action_delete),
+        running = running,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+
+/**
+ * The confirmation of the batch date picker's "Remove date" (ui.md § 8.18, DEC-36), shown in place of that picker:
+ * the title counts the [count] selected notes, whatever dates they hold; "Remove date" is destructive. The buttons
+ * are disabled while the removal runs (ui.md § 8.1).
+ */
+@Composable
+internal fun RemoveDateDialog(count: Int, running: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) =
+    BatchConfirmDialog(
+        title = pluralStringResource(R.plurals.dialog_remove_date_title, count, count),
+        confirm = stringResource(R.string.action_remove_date),
+        running = running,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+
+/**
+ * An irreversible batch action's confirmation: [title], "This cannot be undone." inside `SecureDialogWindow` without
+ * `hideOverlays` (DEC-102), "Cancel" and the destructive [confirm], both disabled while [running].
+ */
+@Composable
+private fun BatchConfirmDialog(
+    title: String,
+    confirm: String,
+    running: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { DialogTitle(pluralStringResource(R.plurals.dialog_batch_delete_title, count, count)) },
+        title = { DialogTitle(title) },
         text = { SecureDialogWindow { DialogContent { Text(stringResource(R.string.dialog_irreversible)) } } },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !running) { Text(stringResource(R.string.action_cancel)) }
@@ -100,7 +137,7 @@ internal fun BatchDeleteDialog(count: Int, running: Boolean, onConfirm: () -> Un
                 onClick = onConfirm,
                 enabled = !running,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.action_delete)) }
+            ) { Text(confirm) }
         },
     )
 }

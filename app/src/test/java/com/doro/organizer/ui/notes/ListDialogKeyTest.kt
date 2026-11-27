@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The saved form of the list's sheets and dialogs (ui.md § 3.10, key `listDialog`; testing.md I-38, I-65). */
+/** The saved form of the list's sheets and dialogs (ui.md § 3.10, key `listDialog`; testing.md I-38, I-65, I-69). */
 class ListDialogKeyTest {
     @Test
     fun everyDialog_roundTripsThroughItsKey() {
@@ -14,14 +14,15 @@ class ListDialogKeyTest {
             ListDialog.DateEndPicker(RangeEnd.Until),
             ListDialog.RangePicker,
             ListDialog.SetDate,
+            ListDialog.RemoveDate,
             ListDialog.BatchDelete,
             ListDialog.Rename(12),
         )
 
         assertEquals(
             listOf(
-                "DateFilterSheet", "DateEndPicker:From", "DateEndPicker:Until", "RangePicker", "SetDate", "BatchDelete",
-                "Rename:12",
+                "DateFilterSheet", "DateEndPicker:From", "DateEndPicker:Until", "RangePicker", "SetDate", "RemoveDate",
+                "BatchDelete", "Rename:12",
             ),
             dialogs.map { it.toKey() },
         )
@@ -47,7 +48,7 @@ class ListDialogKeyTest {
     fun aMalformedEntityKey_isNoDialog() {
         val malformed = listOf(
             "Rename", "Rename:", "Rename:x", "Rename:1:2", "DeleteEntity", "DeleteEntity:", "DeleteEntity:1.5",
-            "DeleteEntity:3:1:0", "BatchDelete:4",
+            "DeleteEntity:3:1:0", "BatchDelete:4", "RemoveDate:4",
         )
 
         assertEquals(malformed.map { null }, malformed.map(::savedListDialogOf))

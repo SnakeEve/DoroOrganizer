@@ -475,6 +475,15 @@ private fun ListDialogs(state: NoteListUiState, vm: NoteListViewModel, formats: 
                 today = state.today,
                 running = state.batchRunning,
                 onSet = vm::setDateOfSelection,
+                onRemoveDate = vm::openRemoveDate,
+                onDismiss = vm::closeDialog,
+            )
+        }
+        ListDialog.RemoveDate -> state.selection?.let { selection ->
+            RemoveDateDialog(
+                count = selection.size,
+                running = state.batchRunning,
+                onConfirm = vm::removeDateOfSelection,
                 onDismiss = vm::closeDialog,
             )
         }

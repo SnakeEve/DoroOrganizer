@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -117,7 +118,11 @@ class BatchUiTest : ListComposeTest() {
         longPress(b)
         tapAction(MORE_OPTIONS)
         compose.onNodeWithText(SET_DATE).performClick()
-        compose.onNodeWithText("Remove date").performClick()
+        ui.awaitText("Set date")
+        // The picker's "Remove date" asks first; only the confirmation's own "Remove date" removes it (ui.md § 8.18).
+        compose.onNode(hasText("Remove date") and hasClickAction()).performClick()
+        ui.awaitText("Remove the date from 1 note?")
+        compose.onNode(hasText("Remove date") and hasClickAction()).performClick()
         ui.awaitText("Date removed from 1 note")
         awaitNoSelection()
     }

@@ -29,6 +29,11 @@ internal val DIALOG_STRINGS: List<TableString> = listOf(
     TableString.Single(R.string.dialog_delete_note_title, "Delete this note?"),
     TableString.Single(R.string.dialog_set_date_title, "Set date"),
     TableString.Single(R.string.action_remove_date, "Remove date"),
+    TableString.Plural(
+        R.plurals.dialog_remove_date_title,
+        "Remove the date from %d note?",
+        "Remove the date from %d notes?",
+    ),
     TableString.Single(R.string.dialog_delete_person_title, "Delete person \"%1\$s\"?"),
     TableString.Single(R.string.dialog_delete_project_title, "Delete project \"%1\$s\"?"),
     TableString.Single(R.string.dialog_rename_person_title, "Rename person"),

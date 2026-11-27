@@ -17,10 +17,11 @@ enum class ListWindow { Screen, Dialog, Menu }
  * Plants a note dated yesterday and linked to a person and a project, a done note and an empty note, then opens one
  * after another every screen, dialog, sheet and menu of the list (ui.md § 3–§ 5) and of the editor (ui.md § 6) and
  * calls [visit] in each while it is shown: All, the date filter sheet and its end picker, Calendar and its range
- * picker, the selection menu, Set date, batch delete, the editor, its date picker, its menu, the unlink sheet, the
- * delete-note and delete-person dialogs, then the People tab's overflow menu with its rename and delete dialogs
- * (DEC-113). The rename dialog's keyboard is awaited and hidden first ([hideDialogKeyboard]), so a visit measures a
- * fixed layout. Each window is closed before the next opens.
+ * picker, the selection menu, Set date, the remove-date confirmation that replaces it (DEC-36), batch delete, the
+ * editor, its date picker, its menu, the unlink sheet, the delete-note and delete-person dialogs, then the People
+ * tab's overflow menu with its rename and delete dialogs (DEC-113). The rename dialog's keyboard is awaited and hidden
+ * first ([hideDialogKeyboard]), so a visit measures a fixed layout. Each window is closed, or replaced as Set date is
+ * by its remove-date confirmation (DEC-36), before the next opens.
  */
 fun ListComposeTest.visitListWindows(visit: (name: String, window: ListWindow) -> Unit) {
     var linked = 0L
@@ -64,6 +65,11 @@ fun ListComposeTest.visitListWindows(visit: (name: String, window: ListWindow) -
     compose.onNodeWithText(ListComposeTest.SET_DATE).performClick()
     ui.awaitText(SET_DATE_TITLE)
     visit("Set date", ListWindow.Dialog)
+    // The picker's buttons sit in no scrolling container, so GateUi.click's performScrollTo fails there
+    // (testing.md § 7, window fixtures).
+    compose.onNode(hasText(REMOVE_DATE) and hasClickAction()).performClick()
+    ui.awaitText(REMOVE_DATE_TITLE)
+    visit("remove date", ListWindow.Dialog)
     closeWith(CANCEL)
     tapAction(ListComposeTest.MORE_OPTIONS)
     ui.awaitText(ListComposeTest.DELETE)
@@ -150,6 +156,8 @@ private const val DONE = "Done"
 private const val CANCEL = "Cancel"
 private const val SELECT_RANGE = "Select range"
 private const val SET_DATE_TITLE = "Set date"
+private const val REMOVE_DATE = "Remove date"
+private const val REMOVE_DATE_TITLE = "Remove the date from 1 note?"
 private const val BATCH_DELETE_TITLE = "Delete 1 note?"
 private const val UNLINK_ITEM = "Unlink person or project…"
 private const val UNLINK_TITLE = "Unlink person or project"

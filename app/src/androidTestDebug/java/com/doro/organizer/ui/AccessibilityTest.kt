@@ -351,7 +351,7 @@ class AccessibilityTest {
         // The dialog windows testing.md I-68 names, so a visit that stops opening one fails (DEC-116: a dialog that
         // no visitor opens goes unchecked).
         const val GATES_DIALOG_WINDOWS = 26
-        const val LIST_DIALOG_WINDOWS = 12
+        const val LIST_DIALOG_WINDOWS = 13
 
         /** Laid out at twice the font scale and not cut off (ui.md § 12.5). */
         fun assertWhole(layout: TextLayoutResult) {

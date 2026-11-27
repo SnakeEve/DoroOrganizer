@@ -466,16 +466,162 @@ class NoteListSelectionTest {
         assertFalse(list.state.message!!.isError)
     }
 
-    @Test
-    fun removeDate_setsNoDate_withItsOwnText() = runTest {
-        val list = open(Perspective.All)
-        list.vm.enterSelection(3)
+    // "Remove date" asks first (ui.md § 8.18, DEC-36; testing.md I-69 (c)).
 
-        list.vm.setDateOfSelection(null)
+    @Test
+    fun removeDate_asksFirst_thenRemovesTheDatesInOneCall_andEndsSelectionMode() = runTest {
+        val list = open(Perspective.All)
+        list.vm.enterSelection(1)
+        list.vm.toggleSelection(2)
+        list.vm.openSetDate()
         runCurrent()
 
+        openRemoveDateConfirmation(list)
+        assertEquals("RemoveDate", list.handle[NoteListViewModel.KEY_LIST_DIALOG])
+        assertEquals(setOf(1L, 2L), list.state.selection)
+
+        list.vm.removeDateOfSelection()
+        runCurrent()
+
+        assertEquals(BatchCall.SetDate(setOf(1, 2), null), notes.batchCalls.single())
+        assertNull(list.state.selection)
+        assertNull(list.state.dialog)
+        assertEquals(UiText.Plural(R.plurals.batch_date_removed, 2), list.state.message?.text)
+        assertFalse(list.state.message!!.isError)
+    }
+
+    @Test
+    fun openRemoveDate_opensOnlyFromTheOpenPicker_andOtherwiseChangesNothing() = runTest {
+        val outside = open(Perspective.All)
+        outside.vm.openRemoveDate()
+        runCurrent()
+        assertNull("outside selection mode", outside.state.dialog)
+
+        val noDialog = open(Perspective.All)
+        noDialog.vm.enterSelection(1)
+        noDialog.vm.openRemoveDate()
+        runCurrent()
+        assertNull("without the picker", noDialog.state.dialog)
+        assertEquals(setOf(1L), noDialog.state.selection)
+
+        val overDelete = open(Perspective.All)
+        overDelete.vm.enterSelection(2)
+        overDelete.vm.openBatchDelete()
+        overDelete.vm.openRemoveDate()
+        runCurrent()
+        assertEquals("over another dialog", ListDialog.BatchDelete, overDelete.state.dialog)
+        assertEquals(setOf(2L), overDelete.state.selection)
+
+        assertTrue(notes.batchCalls.isEmpty())
+        assertTrue(notes.selectIdsQueries.isEmpty())
+    }
+
+    @Test
+    fun removeDateOfSelection_doesNothing_unlessItsConfirmationIsOpen() = runTest {
+        val list = open(Perspective.All)
+        list.vm.enterSelection(1)
+        list.vm.removeDateOfSelection()
+        list.vm.openSetDate()
+        list.vm.removeDateOfSelection()
+        runCurrent()
+        assertEquals(ListDialog.SetDate, list.state.dialog)
+        list.vm.closeDialog()
+        list.vm.openBatchDelete()
+        list.vm.removeDateOfSelection()
+        runCurrent()
+
+        assertEquals(ListDialog.BatchDelete, list.state.dialog)
+        assertEquals(setOf(1L), list.state.selection)
+        assertTrue(notes.batchCalls.isEmpty())
+        assertTrue(notes.selectIdsQueries.isEmpty())
+    }
+
+    @Test
+    fun whileTheRemovalRuns_theConfirmationStays_andASecondConfirmAddsNothing() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        notes.batchGate = gate
+        val list = open(Perspective.All)
+        list.vm.enterSelection(3)
+        list.vm.openSetDate()
+        runCurrent()
+        openRemoveDateConfirmation(list)
+
+        list.vm.removeDateOfSelection()
+        runCurrent()
+        assertTrue("its buttons are disabled", list.state.batchRunning)
+        assertEquals(ListDialog.RemoveDate, list.state.dialog)
+        list.vm.removeDateOfSelection()
+        runCurrent()
+        assertEquals(1, notes.batchCalls.size)
+
+        gate.complete(Unit)
+        runCurrent()
         assertEquals(BatchCall.SetDate(setOf(3), null), notes.batchCalls.single())
+        assertFalse(list.state.batchRunning)
+        assertNull(list.state.selection)
+        assertNull(list.state.dialog)
         assertEquals(UiText.Plural(R.plurals.batch_date_removed, 1), list.state.message?.text)
+    }
+
+    @Test
+    fun aFailedRemoval_closesTheConfirmation_keepsTheSelection_andShowsTheError() = runTest {
+        notes.batchError = AppError.StorageFull
+        val list = open(Perspective.All)
+        list.vm.enterSelection(1)
+        list.vm.openSetDate()
+        runCurrent()
+        openRemoveDateConfirmation(list)
+
+        list.vm.removeDateOfSelection()
+        runCurrent()
+
+        assertEquals(BatchCall.SetDate(setOf(1), null), notes.batchCalls.single())
+        assertEquals(setOf(1L), list.state.selection)
+        assertNull(list.state.dialog)
+        assertEquals(UiText.Error(AppError.StorageFull), list.state.message?.text)
+        assertTrue(list.state.message!!.isError)
+    }
+
+    @Test
+    fun cancelAndTheEndOfSelectionMode_closeTheConfirmation_withNothingWritten() = runTest {
+        val list = open(Perspective.All)
+        list.vm.enterSelection(1)
+        list.vm.openSetDate()
+        runCurrent()
+        openRemoveDateConfirmation(list)
+
+        list.vm.closeDialog()
+        runCurrent()
+        assertNull("the picker does not come back", list.state.dialog)
+        assertNull(list.handle[NoteListViewModel.KEY_LIST_DIALOG])
+        assertEquals(setOf(1L), list.state.selection)
+
+        list.vm.openSetDate()
+        runCurrent()
+        openRemoveDateConfirmation(list)
+        list.vm.exitSelection()
+        runCurrent()
+        assertNull(list.state.dialog)
+        assertNull(list.handle[NoteListViewModel.KEY_LIST_DIALOG])
+
+        assertTrue(notes.batchCalls.isEmpty())
+        assertTrue(notes.selectIdsQueries.isEmpty())
+    }
+
+    @Test
+    fun aRestoredConfirmation_returnsWithItsSavedSelection_andIsDroppedWithoutOne() = runTest {
+        val restored = open(
+            Perspective.All,
+            handle(NoteListViewModel.KEY_SELECTION to longArrayOf(1, 2), NoteListViewModel.KEY_LIST_DIALOG to "RemoveDate"),
+        )
+        assertEquals(setOf(1L, 2L), restored.state.selection)
+        assertEquals(ListDialog.RemoveDate, restored.state.dialog)
+
+        // Above 1,000 ids the selection was not saved, so its confirmation comes back alone (ui.md § 3.10).
+        val unsaved = open(Perspective.All, handle(NoteListViewModel.KEY_LIST_DIALOG to "RemoveDate"))
+        assertNull(unsaved.state.dialog)
+        assertNull(unsaved.handle[NoteListViewModel.KEY_LIST_DIALOG])
+        assertTrue(notes.batchCalls.isEmpty())
     }
 
     @Test
@@ -618,6 +764,7 @@ class NoteListSelectionTest {
         assertEquals("the dialog stays while its action runs", ListDialog.SetDate, list.state.dialog)
 
         list.vm.setDateOfSelection(today)
+        list.vm.openRemoveDate()
         list.vm.deleteSelection()
         list.vm.selectAll()
         list.vm.openBatchDelete()
@@ -637,6 +784,7 @@ class NoteListSelectionTest {
         val list = open(Perspective.All)
         list.vm.selectAll()
         list.vm.setDateOfSelection(today)
+        list.vm.removeDateOfSelection()
         list.vm.deleteSelection()
         runCurrent()
         assertTrue(notes.batchCalls.isEmpty())
@@ -676,6 +824,15 @@ class NoteListSelectionTest {
     }
 
     private fun handle(vararg values: Pair<String, Any?>) = SavedStateHandle(mapOf(*values))
+
+    /** The picker's "Remove date" on [list]: its confirmation replaces the open picker, and nothing is written yet. */
+    private fun TestScope.openRemoveDateConfirmation(list: Watched) {
+        list.vm.openRemoveDate()
+        runCurrent()
+        assertEquals(ListDialog.RemoveDate, list.state.dialog)
+        assertTrue("no batch call before the confirm", notes.batchCalls.isEmpty())
+        assertTrue("the confirmation reads no ids", notes.selectIdsQueries.isEmpty())
+    }
 
     private companion object {
         const val ALICE = 1L

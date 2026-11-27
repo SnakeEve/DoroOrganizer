@@ -526,9 +526,26 @@ class NoteListViewModel(
     /** "Set date…" of the contextual bar's menu. */
     fun openSetDate() = openSelectionDialog(ListDialog.SetDate)
 
-    /** OK of the batch date picker with the picked day, or "Remove date" with null (ui.md § 5.3, DEC-36). */
-    fun setDateOfSelection(epochDay: Long?) = runBatch({ noteRepository.setDate(it, epochDay) }) {
-        UiText.Plural(if (epochDay == null) R.plurals.batch_date_removed else R.plurals.batch_date_set, it.selected)
+    /** OK of the batch date picker: sets the picked day on every selected note (ui.md § 5.3, DEC-36). */
+    fun setDateOfSelection(epochDay: Long) = runBatch({ noteRepository.setDate(it, epochDay) }) {
+        UiText.Plural(R.plurals.batch_date_set, it.selected)
+    }
+
+    /**
+     * "Remove date" of the batch date picker: its confirmation (ui.md § 8.18) replaces the picker, one dialog at a
+     * time. Only from the open picker, in selection mode and while no action runs; it writes nothing (DEC-36).
+     */
+    fun openRemoveDate() {
+        if (dialog.value == ListDialog.SetDate) openSelectionDialog(ListDialog.RemoveDate)
+    }
+
+    /**
+     * "Remove date" of its confirmation: removes the date of every selected note in one call (ui.md § 8.18, DEC-36).
+     * Only while that confirmation is open, as the confirms of DEC-113 (4), so no date goes without it.
+     */
+    fun removeDateOfSelection() {
+        if (dialog.value != ListDialog.RemoveDate) return
+        runBatch({ noteRepository.setDate(it, null) }) { UiText.Plural(R.plurals.batch_date_removed, it.selected) }
     }
 
     /** "Delete" of the contextual bar's menu: the confirmation of ui.md § 8.3. */
@@ -1128,7 +1145,8 @@ private fun ListDialog?.entityId(): Long? = when (this) {
 }
 
 /** The dialogs that act on the selection; they close when selection mode ends (ui.md § 3.10). */
-private fun ListDialog?.needsSelection(): Boolean = this == ListDialog.SetDate || this == ListDialog.BatchDelete
+private fun ListDialog?.needsSelection(): Boolean =
+    this == ListDialog.SetDate || this == ListDialog.RemoveDate || this == ListDialog.BatchDelete
 
 private fun DaySelection.toPrimary(): Primary = when (this) {
     is DaySelection.Day -> Primary.Day(epochDay)
