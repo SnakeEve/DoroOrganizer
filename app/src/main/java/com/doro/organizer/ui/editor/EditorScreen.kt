@@ -112,11 +112,15 @@ fun EditorScreen(key: EditorKey, navigator: Navigator) {
         dismissKeyboard()
         vm.openDialog(dialog)
     }
-    // An Add tap over an entity created in an earlier visit saves first; the picker opens once that save is done, and
-    // only while this editor is the top entry at that moment (DEC-111 (7)).
+    // An Add or Delete… tap over an entity created in an earlier visit saves first; the picker opens once that save is
+    // done, and only while this editor is the top entry at that moment (DEC-111 (7), (8)).
     LaunchedEffect(state.openLinks) {
         val kind = vm.takeLinksRequest { navigator.isTop(key) } ?: return@LaunchedEffect
         open(vm.linksPicker(kind, navigator.nextVisit()))
+    }
+    LaunchedEffect(state.openDelete) {
+        val kind = vm.takeDeleteRequest { navigator.isTop(key) } ?: return@LaunchedEffect
+        open(vm.openDeletePicker(kind, navigator.nextVisit()))
     }
     val title = stringResource(if (state.isNew) R.string.editor_title_new else R.string.editor_title_edit)
     Scaffold(
@@ -137,7 +141,9 @@ fun EditorScreen(key: EditorKey, navigator: Navigator) {
                         enabled = !state.loading,
                         canUnlink = state.people.isNotEmpty() || state.projects.isNotEmpty(),
                         onUnlink = { openDialog(EditorDialog.Unlink) },
-                        onDeleteEntity = { kind -> open(vm.openDeletePicker(kind, navigator.nextVisit())) },
+                        onDeleteEntity = { kind ->
+                            if (vm.requestDeletePicker(kind)) open(vm.openDeletePicker(kind, navigator.nextVisit()))
+                        },
                         onDeleteNote = { openDialog(EditorDialog.DeleteNote) },
                     )
                 },

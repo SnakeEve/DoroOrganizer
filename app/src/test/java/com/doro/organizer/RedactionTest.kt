@@ -525,6 +525,7 @@ class RedactionTest {
             message = null,
             closed = false,
             openLinks = EntityKind.Person,
+            openDelete = EntityKind.Project,
         )
 
         assertEquals(

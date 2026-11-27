@@ -98,15 +98,18 @@ class EditorViewModel(
 
     /**
      * Save, Delete note, every dialog or sheet the editor shows (the impact dialog too) and the delete picker started
-     * so far: one that starts after an Add tap makes that tap's links request lapse (DEC-111 (7)).
+     * so far: one that starts after a tap that saves first makes that tap's request lapse (DEC-111 (7), (8)).
      */
     private var editorActions = 0
 
-    /** From an Add tap that saves first until the screen takes its request: further Add taps are ignored. */
-    private var linksBusy = false
+    /**
+     * From an Add or Delete… tap that saves first until the screen takes its request: Add taps and Delete… taps that
+     * would save first are ignored, so one request waits at a time (DEC-111 (8)).
+     */
+    private var requestBusy = false
 
-    /** [editorActions] at the Add tap of the pending links request. */
-    private var linksRequestActions = 0
+    /** [editorActions] at the tap of the waiting request. */
+    private var requestActions = 0
 
     init {
         if (!saved.restored) {
@@ -150,6 +153,7 @@ class EditorViewModel(
                 message = screen.message,
                 closed = screen.closed,
                 openLinks = screen.openLinks,
+                openDelete = screen.openDelete,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialState())
 
@@ -207,44 +211,74 @@ class EditorViewModel(
      * no save has inserted yet. Then the draft is saved first, as leaving would, so the picker lists that entity as a
      * stored, checked link; once the save is done [EditorUiState.openLinks] asks for the picker, unless an editor
      * action started since the tap, the editor closed or the draft was discarded. A failed save shows its error and
-     * asks for nothing.
+     * asks for nothing. The tap is ignored while a request waits, a delete picker's too (DEC-111 (8)).
      */
     fun requestLinks(kind: EntityKind): Boolean {
-        if (linksBusy) return false
+        if (requestBusy) return false
         if (fields.value.created(kind).isEmpty()) return true
-        if (saveRunning || deleteRunning) return false
-        linksBusy = true
-        linksRequestActions = editorActions
-        viewModelScope.launch {
-            val outcome = applicationScope.runDetached { withContext(dispatchers.main) { saveDraft(explicit = false) } }
-            if (outcome == Outcome.Done && linksRequestHolds()) {
-                screen.update { it.copy(openLinks = kind) }
-            } else {
-                linksBusy = false
-            }
-            when (outcome) {
-                is Outcome.Failed -> showError(outcome.error)
-                Outcome.Gone -> close(UiText.Res(R.string.note_gone), isError = false)
-                Outcome.Done -> Unit
-            }
-        }
+        saveThenRequest { it.copy(openLinks = kind) }
         return false
     }
 
     /**
      * Takes the request of [EditorUiState.openLinks] (DEC-111 (7)): its kind, or null when an editor action started
      * since the tap, the editor closed or its draft was discarded meanwhile, or [isTop] says the editor is not the top
-     * entry now. [isTop] is read only here, when the screen takes the request. Add taps count again from here.
+     * entry now. [isTop] is read only here, when the screen takes the request. Taps count again from here.
      */
     fun takeLinksRequest(isTop: () -> Boolean): EntityKind? {
         val kind = screen.value.openLinks ?: return null
         screen.update { it.copy(openLinks = null) }
-        linksBusy = false
-        return kind.takeIf { linksRequestHolds() && isTop() }
+        return takeRequest(kind, isTop)
     }
 
-    /** No editor action started since the Add tap, and the editor neither closed nor discarded its draft. */
-    private fun linksRequestHolds() = editorActions == linksRequestActions && !screen.value.closed && !saved.discarded
+    /**
+     * A "Delete person…" / "Delete project…" tap (ui.md § 6.11, DEC-111 (8)). True: the screen opens the delete picker
+     * of [kind] now, which as an editor action makes a waiting request lapse. False: the draft holds an entity of
+     * [kind] that a picker of an earlier visit created and no save has inserted yet, so the draft is saved first, as
+     * for [requestLinks], and [EditorUiState.openDelete] then asks for the picker, whose `linkedIds` hold that entity;
+     * or the tap is ignored, while another request waits or Save or Delete note runs.
+     */
+    fun requestDeletePicker(kind: EntityKind): Boolean {
+        if (fields.value.created(kind).isEmpty()) return true
+        saveThenRequest { it.copy(openDelete = kind) }
+        return false
+    }
+
+    /** Takes the request of [EditorUiState.openDelete] (DEC-111 (8)) under the checks of [takeLinksRequest]. */
+    fun takeDeleteRequest(isTop: () -> Boolean): EntityKind? {
+        val kind = screen.value.openDelete ?: return null
+        screen.update { it.copy(openDelete = null) }
+        return takeRequest(kind, isTop)
+    }
+
+    /**
+     * The save before a picker (DEC-111 (7), (8)): saves the draft as leaving would and then sets the request that
+     * [ask] puts on the screen, unless the request lapsed meanwhile. Ignored while another request waits, or while Save
+     * or Delete note runs.
+     */
+    private fun saveThenRequest(ask: (Screen) -> Screen) {
+        if (requestBusy || saveRunning || deleteRunning) return
+        requestBusy = true
+        requestActions = editorActions
+        viewModelScope.launch {
+            val outcome = applicationScope.runDetached { withContext(dispatchers.main) { saveDraft(explicit = false) } }
+            if (outcome == Outcome.Done && requestHolds()) screen.update(ask) else requestBusy = false
+            when (outcome) {
+                is Outcome.Failed -> showError(outcome.error)
+                Outcome.Gone -> close(UiText.Res(R.string.note_gone), isError = false)
+                Outcome.Done -> Unit
+            }
+        }
+    }
+
+    /** A taken request ends the wait; [kind] when it still holds and the editor is the top entry, else null. */
+    private fun takeRequest(kind: EntityKind, isTop: () -> Boolean): EntityKind? {
+        requestBusy = false
+        return kind.takeIf { requestHolds() && isTop() }
+    }
+
+    /** No editor action started since the tap, and the editor neither closed nor discarded its draft. */
+    private fun requestHolds() = editorActions == requestActions && !screen.value.closed && !saved.discarded
 
     /**
      * The "Add person" / "Add project" picker (ui.md § 6.4): the draft's ids of [kind] start checked, and they are
@@ -273,7 +307,8 @@ class EditorViewModel(
 
     /**
      * Opens the "Delete person…" / "Delete project…" picker (ui.md § 6.11): its key, with this note's links of [kind]
-     * first. Opening it is an editor action (DEC-111 (7)), so the screen calls this only when it opens that picker.
+     * first, read now, after any save that [requestDeletePicker] started (DEC-111 (8)). Opening it is an editor action
+     * (DEC-111 (7)), so the screen calls this only when it opens that picker.
      */
     fun openDeletePicker(kind: EntityKind, visit: Int): PickerKey {
         editorActions++
@@ -693,6 +728,7 @@ class EditorViewModel(
         message = null,
         closed = false,
         openLinks = null,
+        openDelete = null,
     )
 
     /**
@@ -724,6 +760,7 @@ class EditorViewModel(
         val message: UserMessage? = null,
         val closed: Boolean = false,
         val openLinks: EntityKind? = null,
+        val openDelete: EntityKind? = null,
     ) {
         override fun toString() = "Screen(loaded=$loaded, closed=$closed)"
     }

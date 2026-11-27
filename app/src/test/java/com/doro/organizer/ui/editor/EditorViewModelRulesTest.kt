@@ -49,9 +49,10 @@ import org.junit.Test
  * insert of a note and of its created entities across saves and across a process death (`draftKey` record), the
  * Save action, the cut on load by either limit of the content cap and the notice of each limit, on load and on input
  * (testing.md I-08, JVM part; Q14), a load that undo never reverts (DEC-104), a vanished note, an older data epoch,
- * the deletes, the checkbox of a saved note, the chip names and the picker results, and the mark of a new note when the
- * editor's entry is cleared (I-59 (g), DEC-110). The same rules over the real repositories are `EditorViewModelTest`
- * (I-36).
+ * the deletes, the checkbox of a saved note, the chip names and the picker results, the save before the Add pickers
+ * (I-62 (c), DEC-111 (7)) and before the delete picker (I-67 (c), DEC-111 (8)) over an entity created in an earlier
+ * visit, and the mark of a new note when the editor's entry is cleared (I-59 (g), DEC-110). The same rules over the
+ * real repositories are `EditorViewModelTest` (I-36).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelRulesTest {
@@ -330,34 +331,12 @@ class EditorViewModelRulesTest {
                 "the Unlink sheet" to { it.openDialog(EditorDialog.Unlink) },
                 "the delete picker" to { it.openDeletePicker(EntityKind.Project, visit = 9) },
             )
-            actions.forEach { (name, action) ->
-                val during = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
-                val gate = CompletableDeferred<Unit>()
-                notes.saveGate = gate
-                assertFalse(during.requestLinks(EntityKind.Person))
-                action(during)
-                gate.complete(Unit)
-                assertNull("$name during the save", during.uiState.value.openLinks)
-                assertTrue("$name during the save: counts again", during.requestLinks(EntityKind.Project))
-
-                notes.saveGate = null
-                val after = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
-                assertFalse(after.requestLinks(EntityKind.Person))
-                assertEquals(EntityKind.Person, after.uiState.value.openLinks)
-                // Save and Delete note are held, so the editor is still open: the count is what makes the request lapse.
-                after.setDate(20_000)
-                val held = CompletableDeferred<Unit>()
-                notes.saveGate = held
-                notes.deleteGate = held
-                action(after)
-                assertFalse("$name after the save: the editor is open", after.uiState.value.closed)
-                assertNull("$name after the save", after.takeLinksRequest { true })
-                assertNull(after.uiState.value.openLinks)
-                assertTrue("$name after the save: counts again", after.requestLinks(EntityKind.Project))
-                held.complete(Unit)
-                notes.saveGate = null
-                notes.deleteGate = null
-            }
+            assertEditorActionsLapse(
+                actions,
+                request = { requestLinks(EntityKind.Person) },
+                pending = EditorUiState::openLinks,
+                take = { takeLinksRequest { true } },
+            )
         }
 
     @Test
@@ -446,6 +425,230 @@ class EditorViewModelRulesTest {
         assertEquals(emptySet<Long>(), notes.notes.values.single().persons)
         assertTrue("an entity stays stored", entities.exists(EntityKind.Person, 500))
     }
+
+    // The delete picker after an entity created in an earlier visit of the same edit (testing.md I-67 (c),
+    // DEC-111 (8)).
+
+    @Test
+    fun aDeletePersonTapOverAPersonCreatedEarlier_savesFirst_thenAsksForThePicker_withHerNewIdLinked() =
+        runTest(dispatcher) {
+            val vm = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+            val gate = CompletableDeferred<Unit>()
+            notes.saveGate = gate
+
+            assertFalse(vm.requestDeletePicker(EntityKind.Person))
+            assertEquals("the save before the picker runs", listOf("Dora"), notes.saves.single().newPersons.map { it.name })
+            assertNull("no picker while the save runs", vm.uiState.value.openDelete)
+            assertFalse("the editor stays", vm.uiState.value.closed)
+            gate.complete(Unit)
+
+            assertEquals(EntityKind.Person, vm.uiState.value.openDelete)
+            assertNull("no Add request", vm.uiState.value.openLinks)
+            assertEquals(EntityKind.Person, vm.takeDeleteRequest { true })
+            assertNull(vm.uiState.value.openDelete)
+            assertEquals(PickerPurpose.DeleteEntity(listOf(500)), vm.openDeletePicker(EntityKind.Person, 2).purpose)
+        }
+
+    @Test
+    fun aDeleteProjectTapOverAProjectCreatedEarlier_onAStoredNote_linksItBesideTheStoredProject() = runTest(dispatcher) {
+        entities.put(EntityKind.Project, 3, "Apollo")
+        notes.notes[7] = StoredNote("x", projects = setOf(3))
+        val vm = editor(EditorKey(7, visit = 1))
+        collect(vm)
+        vm.onPickerResult(PickerResult.Links(EntityKind.Project, setOf(3), listOf(NewEntity("k-Nova", "Nova"))))
+
+        assertFalse(vm.requestDeletePicker(EntityKind.Project))
+
+        assertEquals(setOf(3L, 500L), notes.notes.getValue(7).projects)
+        assertEquals(EntityKind.Project, vm.takeDeleteRequest { true })
+        assertEquals(PickerPurpose.DeleteEntity(listOf(3, 500)), vm.openDeletePicker(EntityKind.Project, 2).purpose)
+    }
+
+    @Test
+    fun withoutAnEntityOfThatKindCreatedEarlier_theDeleteTapOpensAtOnce_andSavesNothing() = runTest(dispatcher) {
+        val vm = createdEarlier(EditorKey(null, visit = 1), EntityKind.Project, "Nova")
+
+        assertTrue(vm.requestDeletePicker(EntityKind.Person))
+        assertTrue(vm.requestDeletePicker(EntityKind.Person))
+
+        assertEquals(0, notes.saves.size)
+        assertNull(vm.uiState.value.openDelete)
+        assertNull(vm.takeDeleteRequest { true })
+        assertEquals(PickerPurpose.DeleteEntity(emptyList()), vm.openDeletePicker(EntityKind.Person, 2).purpose)
+    }
+
+    @Test
+    fun aFailedSaveBeforeTheDeletePicker_showsItsError_asksForNoPicker_andANewTapTriesAgain() = runTest(dispatcher) {
+        val vm = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+        notes.saveError = AppError.StorageFull
+
+        assertFalse(vm.requestDeletePicker(EntityKind.Person))
+
+        assertEquals(UiText.Error(AppError.StorageFull), vm.uiState.value.message?.text)
+        assertTrue(vm.uiState.value.message?.isError == true)
+        assertNull(vm.uiState.value.openDelete)
+        assertNull(vm.takeDeleteRequest { true })
+        assertFalse(vm.uiState.value.closed)
+
+        notes.saveError = null
+        assertFalse(vm.requestDeletePicker(EntityKind.Person))
+        assertEquals(EntityKind.Person, vm.uiState.value.openDelete)
+    }
+
+    @Test
+    fun aNoteGoneBeforeTheDeletePicker_closesTheEditorWithNoteGone() = runTest(dispatcher) {
+        notes.notes[7] = StoredNote("x")
+        val vm = createdEarlier(EditorKey(7, visit = 1), EntityKind.Person, "Dora")
+        notes.notes.remove(7)
+
+        assertFalse(vm.requestDeletePicker(EntityKind.Person))
+
+        assertTrue(vm.uiState.value.closed)
+        assertEquals(UiText.Res(R.string.note_gone), messages.pending.value.single().text)
+        assertNull(vm.uiState.value.openDelete)
+    }
+
+    @Test
+    fun tapsThatWouldSaveFirst_areIgnoredFromADeleteTapUntilItsRequestIsTaken_andWhileSaveOrDeleteNoteRuns() =
+        runTest(dispatcher) {
+            val vm = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+            val gate = CompletableDeferred<Unit>()
+            notes.saveGate = gate
+
+            assertFalse(vm.requestDeletePicker(EntityKind.Person))
+            assertFalse("an Add tap while the save runs", vm.requestLinks(EntityKind.Project))
+            assertFalse(vm.requestLinks(EntityKind.Person))
+            assertFalse("a Delete… tap that would save first", vm.requestDeletePicker(EntityKind.Person))
+            gate.complete(Unit)
+            assertFalse("ignored until the request is taken", vm.requestLinks(EntityKind.Project))
+            assertEquals(1, notes.saves.size)
+            assertEquals(EntityKind.Person, vm.takeDeleteRequest { true })
+            assertTrue("counts again", vm.requestLinks(EntityKind.Project))
+
+            notes.saveGate = null
+            val saving = createdEarlier(EditorKey(null, visit = 2), EntityKind.Person, "Eve")
+            val saveGate = CompletableDeferred<Unit>()
+            notes.saveGate = saveGate
+            saving.save()
+            assertFalse("while Save runs", saving.requestDeletePicker(EntityKind.Person))
+            assertTrue("the ignored tap set no busy flag", saving.requestLinks(EntityKind.Project))
+            saveGate.complete(Unit)
+            assertEquals("the Save action's only", 2, notes.saves.size)
+            assertNull(saving.uiState.value.openDelete)
+
+            notes.saveGate = null
+            notes.notes[7] = StoredNote("x")
+            val deleting = createdEarlier(EditorKey(7, visit = 3), EntityKind.Person, "Fay")
+            val deleteGate = CompletableDeferred<Unit>()
+            notes.deleteGate = deleteGate
+            deleting.deleteNote()
+            assertFalse("while Delete note runs", deleting.requestDeletePicker(EntityKind.Person))
+            assertTrue("the ignored tap set no busy flag", deleting.requestLinks(EntityKind.Project))
+            deleteGate.complete(Unit)
+            assertEquals(2, notes.saves.size)
+            assertNull(deleting.uiState.value.openDelete)
+        }
+
+    @Test
+    fun aTakeOfTheOtherRequest_whileARequestWaits_leavesItWaiting() = runTest(dispatcher) {
+        val deleting = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+        assertFalse(deleting.requestDeletePicker(EntityKind.Person))
+        assertEquals(EntityKind.Person, deleting.uiState.value.openDelete)
+
+        assertNull(deleting.takeLinksRequest { true })
+
+        assertEquals(EntityKind.Person, deleting.uiState.value.openDelete)
+        assertFalse("the busy flag is kept", deleting.requestLinks(EntityKind.Project))
+        assertEquals(EntityKind.Person, deleting.takeDeleteRequest { true })
+        assertTrue("counts again", deleting.requestLinks(EntityKind.Project))
+
+        val adding = createdEarlier(EditorKey(null, visit = 2), EntityKind.Person, "Eve")
+        val gate = CompletableDeferred<Unit>()
+        notes.saveGate = gate
+        assertFalse(adding.requestLinks(EntityKind.Person))
+        assertFalse("a Delete… tap that would save first is ignored", adding.requestDeletePicker(EntityKind.Person))
+        gate.complete(Unit)
+        assertEquals(EntityKind.Person, adding.uiState.value.openLinks)
+        assertNull(adding.uiState.value.openDelete)
+
+        assertNull(adding.takeDeleteRequest { true })
+
+        assertEquals(EntityKind.Person, adding.uiState.value.openLinks)
+        assertFalse("the busy flag is kept", adding.requestLinks(EntityKind.Project))
+        assertEquals(EntityKind.Person, adding.takeLinksRequest { true })
+        assertTrue("counts again", adding.requestLinks(EntityKind.Project))
+        assertEquals("one save per request", 2, notes.saves.size)
+    }
+
+    @Test
+    fun anEditorActionStartedAfterADeleteTap_duringTheSaveOrAfterIt_leavesNoRequest_andTapsCountAgain() =
+        runTest(dispatcher) {
+            val actions = mapOf<String, (EditorViewModel) -> Unit>(
+                "Save" to { it.save() },
+                "Delete note" to { it.deleteNote() },
+                "a dialog" to { it.openDialog(EditorDialog.DatePicker) },
+                "the Unlink sheet" to { it.openDialog(EditorDialog.Unlink) },
+                "the delete picker of the other kind" to { vm ->
+                    assertTrue("it opens at once", vm.requestDeletePicker(EntityKind.Project))
+                    vm.openDeletePicker(EntityKind.Project, visit = 9)
+                },
+            )
+            assertEditorActionsLapse(
+                actions,
+                request = { requestDeletePicker(EntityKind.Person) },
+                pending = EditorUiState::openDelete,
+                take = { takeDeleteRequest { true } },
+            )
+        }
+
+    @Test
+    fun aDeleteRequestTakenWhileTheEditorIsNotTheTopEntry_opensNoPicker_andTapsCountAgain() = runTest(dispatcher) {
+        val vm = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+        assertFalse(vm.requestDeletePicker(EntityKind.Person))
+        assertEquals(EntityKind.Person, vm.uiState.value.openDelete)
+
+        assertNull(vm.takeDeleteRequest { false })
+
+        assertNull(vm.uiState.value.openDelete)
+        assertNull("taken once", vm.takeDeleteRequest { true })
+        assertTrue("counts again", vm.requestLinks(EntityKind.Project))
+        assertTrue("Dora is stored now: the picker opens at once", vm.requestDeletePicker(EntityKind.Person))
+    }
+
+    @Test
+    fun anEditorClearedDuringTheSaveBeforeTheDeletePicker_letsItFinish_andAsksForNothing() = runTest(dispatcher) {
+        val entry = entry(EditorKey(null, visit = 1))
+        collect(entry.vm)
+        entry.vm.onPickerResult(PickerResult.Links(EntityKind.Person, emptySet(), listOf(NewEntity("k1", "Dora"))))
+        val gate = CompletableDeferred<Unit>()
+        notes.saveGate = gate
+        assertFalse(entry.vm.requestDeletePicker(EntityKind.Person))
+
+        entry.store.clear() // Back pops the editor
+        gate.complete(Unit)
+
+        assertEquals(setOf(500L), notes.notes.values.single().persons)
+        assertNull(entry.vm.takeDeleteRequest { true })
+    }
+
+    @Test
+    fun aChipRemovedDuringTheSaveBeforeTheDeletePicker_staysOutOfTheDraftAndOfLinkedIds_whileThePickerStillOpens() =
+        runTest(dispatcher) {
+            val vm = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+            val gate = CompletableDeferred<Unit>()
+            notes.saveGate = gate
+            assertFalse(vm.requestDeletePicker(EntityKind.Person))
+
+            vm.removeLink(EntityKind.Person, vm.uiState.value.people.single())
+            gate.complete(Unit)
+
+            assertEquals(EntityKind.Person, vm.takeDeleteRequest { true })
+            assertEquals(PickerPurpose.DeleteEntity(emptyList()), vm.openDeletePicker(EntityKind.Person, 2).purpose)
+            assertEquals(emptyList<LinkChip>(), vm.uiState.value.people)
+            assertTrue("the save stored her", entities.exists(EntityKind.Person, 500))
+            vm.saveOnLeave()
+            assertEquals("the next save unlinks her", emptySet<Long>(), notes.notes.values.single().persons)
+        }
 
     @Test
     fun theSaveAction_insertsEvenABlankNote_andCloses() = runTest(dispatcher) {
@@ -855,6 +1058,47 @@ class EditorViewModelRulesTest {
         collect(vm)
         vm.onPickerResult(PickerResult.Links(kind, emptySet(), listOf(NewEntity("k-$name", name))))
         return vm
+    }
+
+    /**
+     * Each of [actions] started after a tap that saves first, during that save or after it, makes the tap's request
+     * lapse, and taps count again (DEC-111 (7), (8)): the one check of I-62 (c) and I-67 (c), so their rules cannot
+     * drift apart. [request] taps over a person created earlier, [pending] reads its waiting request, [take] takes it.
+     */
+    private fun TestScope.assertEditorActionsLapse(
+        actions: Map<String, (EditorViewModel) -> Unit>,
+        request: EditorViewModel.() -> Boolean,
+        pending: (EditorUiState) -> EntityKind?,
+        take: EditorViewModel.() -> EntityKind?,
+    ) {
+        actions.forEach { (name, action) ->
+            val during = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+            val gate = CompletableDeferred<Unit>()
+            notes.saveGate = gate
+            assertFalse(during.request())
+            action(during)
+            gate.complete(Unit)
+            assertNull("$name during the save", pending(during.uiState.value))
+            assertTrue("$name during the save: counts again", during.requestLinks(EntityKind.Project))
+
+            notes.saveGate = null
+            val after = createdEarlier(EditorKey(null, visit = 1), EntityKind.Person, "Dora")
+            assertFalse(after.request())
+            assertEquals(EntityKind.Person, pending(after.uiState.value))
+            // Save and Delete note are held, so the editor is still open: the count is what makes the request lapse.
+            after.setDate(20_000)
+            val held = CompletableDeferred<Unit>()
+            notes.saveGate = held
+            notes.deleteGate = held
+            action(after)
+            assertFalse("$name after the save: the editor is open", after.uiState.value.closed)
+            assertNull("$name after the save", after.take())
+            assertNull(pending(after.uiState.value))
+            assertTrue("$name after the save: counts again", after.requestLinks(EntityKind.Project))
+            held.complete(Unit)
+            notes.saveGate = null
+            notes.deleteGate = null
+        }
     }
 
     /** An editor of [key] whose [change] leaves no mark once its entry is cleared, with its `visit` expected. */

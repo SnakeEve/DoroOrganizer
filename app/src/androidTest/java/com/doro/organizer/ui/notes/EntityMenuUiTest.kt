@@ -384,7 +384,7 @@ class EntityMenuUiTest : ListPositionComposeTest() {
         compose.onNodeWithContentDescription(EditorUi.MORE_OPTIONS).performClick()
 
         ui.awaitText(EditorUi.DELETE_PERSON)
-        compose.onNodeWithText(DELETE_PROJECT_ITEM).assertExists()
+        compose.onNodeWithText(EditorUi.DELETE_PROJECT).assertExists()
     }
 
     /** The rename dialog after a recreation: "Alicia" kept, the field not focused, no keyboard (DEC-113 (2)). */
@@ -507,7 +507,6 @@ class EntityMenuUiTest : ListPositionComposeTest() {
         const val PROJECT_DELETED = "Project deleted"
         const val LOADING = "Loading"
         const val CLOSE_SEARCH = "Close search"
-        const val DELETE_PROJECT_ITEM = "Delete project…"
         const val DELETE_ALICE = "Delete person \"Alice\"?"
         const val DELETE_LAST = "Delete person \"Person 30\"?"
         const val DELETE_APOLLO = "Delete project \"Apollo\"?"

@@ -6,6 +6,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -32,8 +34,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * testing.md I-60 and I-62 (a), (b) (DEC-111, Q19, Q20, Q30, Q31; ui.md § 6.4, § 7.4, § 7.6): the groups of the
- * pickers that link people over the real app and database. Planted: people Anna, Bob, Cid (no notes), Yan and Zed;
+ * testing.md I-60, I-62 (a), (b) and I-67 (a), (b) (DEC-34, DEC-111, Q19, Q20, Q30, Q31; ui.md § 6.4, § 6.11, § 7.4,
+ * § 7.6): the groups of the pickers that link people, and of the editor's delete picker after an entity created in an
+ * earlier visit, over the real app and database. Planted: people Anna, Bob, Cid (no notes), Yan and Zed;
  * projects Apollo, Gemini and Zeus (no notes); notes n1 {Apollo, Yan}, n2 {Apollo, Zed}, n3 {Gemini, Bob}. The first
  * group's people sort after the others by name, so the order without groups differs. Positions compare the tops of the
  * row and header nodes; a check that nothing moved first waits until the changed count is on screen. The editor's
@@ -328,6 +331,77 @@ class PickerGroupsUiTest : ListComposeTest() {
         }
     }
 
+    // I-67 (a), (b): the delete picker after an entity created in an earlier visit of the same edit.
+
+    @Test
+    fun deletePerson_afterAPersonCreatedInAnEarlierVisit_savesFirst_listsHerLinkedToThisNote_andDeletesHerAlone() {
+        startPlanted()
+        awaitRow(n1)
+        compose.onNodeWithTag(rowTag(n1)).performClick()
+        ui.awaitDescription(REMOVE_YAN)
+        compose.onNodeWithText(EditorUi.ADD_PERSON).performClick()
+        ui.awaitTag(pickerRowTag(cid))
+        compose.onNodeWithTag(EditorUi.PICKER_SEARCH).performTextInput("Dora")
+        compose.onNodeWithTag(EditorUi.PICKER_CREATE).performClick()
+        editor.button(DONE).performClick()
+        ui.awaitDescription(REMOVE_DORA)
+        val hold = probe.holdNextSave(afterWrite = false)
+
+        editor.menu(EditorUi.DELETE_PERSON)
+
+        awaitHeld(hold)
+        compose.waitForIdle()
+        compose.onNodeWithTag(EditorUi.CONTENT).assertExists()
+        assertTrue("no picker while the save is held", notShown(hasText(DELETE_PERSON_TITLE)))
+        hold.release()
+        ui.awaitText(DELETE_PERSON_TITLE)
+        val dora = count("SELECT id FROM persons WHERE name = ?", "Dora")
+        ui.awaitTag(pickerRowTag(dora))
+        assertTopDown(header(LINKED), row(dora), row(yan), header(OTHER_PEOPLE), row(anna))
+        compose.onNode(row(dora) and hasText("1 note · added", substring = true)).assertExists()
+
+        compose.onNodeWithTag(pickerRowTag(dora)).performClick()
+        ui.awaitText(DELETE_DORA)
+        compose.onNodeWithText(DORA_IMPACT).assertExists()
+        compose.onNode(hasText(DELETE) and hasClickAction()).performClick()
+
+        ui.awaitText(EditorUi.PERSON_DELETED)
+        compose.waitUntil(GateUi.TIMEOUT_MS) { notShown(hasContentDescription(REMOVE_DORA)) }
+        compose.onNodeWithContentDescription(REMOVE_YAN).assertExists()
+        awaitDetachedWork { leaveEditor() }
+        assertEquals("no person is named Dora", 0L, count("SELECT COUNT(*) FROM persons WHERE name = ?", "Dora"))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ? AND person_id = ?", n1, yan))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ?", n1))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_projects WHERE note_id = ? AND project_id = ?", n1, apollo))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_projects WHERE note_id = ?", n1))
+    }
+
+    @Test
+    fun deleteProject_afterAProjectCreatedInAnEarlierVisit_listsItLinkedToThisNote_andBackKeepsItsChip() {
+        startPlanted()
+        editor.createNote()
+        compose.onNodeWithText(ADD_PROJECT).performClick()
+        compose.onNodeWithTag(EditorUi.PICKER_SEARCH).performTextInput("Nova")
+        compose.onNodeWithTag(EditorUi.PICKER_CREATE).performClick()
+        editor.button(DONE).performClick()
+        ui.awaitDescription(REMOVE_NOVA)
+
+        editor.menu(EditorUi.DELETE_PROJECT)
+
+        ui.awaitText(DELETE_PROJECT_TITLE)
+        // Without the save first, Nova's row comes from the save that covering the editor starts: wait for it, so
+        // such a run fails on the groups below and never on a missing row.
+        compose.waitUntil(GateUi.TIMEOUT_MS) { count("SELECT COUNT(*) FROM projects WHERE name = ?", "Nova") == 1L }
+        val nova = count("SELECT id FROM projects WHERE name = ?", "Nova")
+        ui.awaitTag(pickerRowTag(nova))
+        awaitRowText(nova, "1 note · added")
+        assertTopDown(header(LINKED), row(nova), header(OTHER_PROJECTS), row(apollo), row(gemini), row(zeus))
+
+        ui.pressBack()
+
+        ui.awaitDescription(REMOVE_NOVA)
+    }
+
     // Harness.
 
     /**
@@ -455,5 +529,13 @@ class PickerGroupsUiTest : ListComposeTest() {
         const val ADD_PROJECTS = "Add projects"
         const val DONE = "Done"
         const val REMOVE_NOVA = "Remove Nova"
+        const val REMOVE_DORA = "Remove Dora"
+        const val REMOVE_YAN = "Remove Yan"
+        const val LINKED = "Linked to this note"
+        const val DELETE_PERSON_TITLE = "Delete person"
+        const val DELETE_PROJECT_TITLE = "Delete project"
+        const val DELETE_DORA = "Delete person \"Dora\"?"
+        const val DORA_IMPACT = "This person is linked to 1 note. That note keeps other links and stays out of " +
+            "Orphans. This cannot be undone."
     }
 }

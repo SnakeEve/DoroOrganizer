@@ -9,7 +9,8 @@ import java.time.LocalDate
  * `EditorViewModel.content`, the field's `TextFieldState` (ui.md § 6.3). While [loading] nothing of the draft is
  * shown and Save and the menu are disabled. [closed] asks the screen to leave: the note is gone, was deleted, or a
  * Save finished (ui.md § 6.8, § 6.12). [openLinks] asks the screen for the "Add person" / "Add project" picker of
- * that kind after the save that its tap started (DEC-111 (7)); it is not saved.
+ * that kind after the save that its tap started (DEC-111 (7)), and [openDelete] the "Delete person…" / "Delete
+ * project…" picker after the save that its tap started (DEC-111 (8)); neither is saved.
  */
 data class EditorUiState(
     val loading: Boolean,
@@ -24,6 +25,7 @@ data class EditorUiState(
     val message: UserMessage?,
     val closed: Boolean,
     val openLinks: EntityKind?,
+    val openDelete: EntityKind?,
 ) {
     override fun toString() = "EditorUiState(noteId=$noteId)" // DEC-70
 }
