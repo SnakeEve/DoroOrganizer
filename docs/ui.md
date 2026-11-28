@@ -17,7 +17,7 @@ Conventions used in this document:
 ## 1. Screen map
 
 ```
-MainActivity (FragmentActivity) -> DoroTheme -> DoroRoot: one screen per gate state (architecture.md § Rendering)
+MainActivity (FragmentActivity) -> DoroTheme(theme, DEC-117) -> DoroRoot: one screen per gate state (architecture.md § Rendering)
 |
 +-- Gate screens: no note-derived data (DEC-66), section 10
 |   +-- Starting ............ held system splash, then a blank surface
@@ -55,7 +55,7 @@ MainActivity (FragmentActivity) -> DoroTheme -> DoroRoot: one screen per gate st
     +-- SettingsKey ...... SettingsScreen (section 9)
            backup and restore dialogs, encryption and password dialogs, the turn-off-with-password dialog,
            the password-first dialog before fingerprint set-up (section 8.16),
-           open-source notices
+           open-source notices, the theme dialog (section 8.19)
 ```
 
 - The navigation bar or rail is shown only while the top entry is a `TabKey`; the editor, pickers and Settings cover the whole window (DEC-50).
@@ -514,7 +514,7 @@ fun MonthGrid(
 | First day of week | `androidx.core.text.util.LocalePreferences.getFirstDayOfWeek(locale, /* resolved = */ false)` with `locale = LocalConfiguration.current.locales[0]` (the locale every other formatter uses, section 11.14; it honors the Android 14 regional preference). It returns a String: `"sun"` → `SUNDAY`, `"mon"` → `MONDAY`, `"tue"`, `"wed"`, `"thu"`, `"fri"`, `"sat"`; an empty result (no preference) falls back to `WeekFields.of(locale).firstDayOfWeek`. Computed in `remember(locale)`, so it is re-read when the configuration changes. Computed by `DateFormats.firstDayOfWeek` (`rememberDateFormats()`, section 11.14). Settled from the androidx.core 1.19.1 classes (T16): the values are `"sun"` … `"sat"` and `""` (`DEFAULT`). Verify at setup on the device: the regional preference appears as the `fw` extension of the configuration locale |
 | Grid | Always 6 rows × 7 columns, so the height does not jump between months. Only the displayed month's days have cells; the other positions are empty and not focusable. Column width = max(48 dp, available width / 7); 8 dp padding on each side while the available width is at least 352 dp, none below. Row height = max(48 dp, the day text height + 16 dp, min(column width, 56 dp)), so at 100 % font the grid is at most 6 × 56 dp tall. When the available width is below 336 dp (seven 48 dp columns) the grid scrolls horizontally inside its container instead of shrinking its cells below 48 dp (DEC-55) |
 | Day cell | Day number (`DateTimeFormatter.ofPattern("d", locale)`), `bodyLarge`, centered in a 40 dp circle area. A 6 dp dot below the number when the day is in `markedDays` |
-| Today | 1 dp `primary` ring around the 40 dp circle; number bold in `primary` |
+| Today | 1 dp ring around the 40 dp circle, drawn when the day is not a filled circle, and the number bold, both in the today accent (`todayAccent()`: `primary` in Default, `tertiary` in Ark and Doro, DEC-117 (6)); on the range band the number takes the band's `onPrimaryContainer`, on a filled circle `onPrimary` |
 | Selected day (day mode) | Filled `primary` circle; number and dot in `onPrimary` |
 | Range mode | Start and end days as filled `primary` circles; the days between them on a 40 dp high `primaryContainer` band that runs through their cells and joins the circles; numbers on the band in `onPrimaryContainer` |
 | Marked day | The dot in `primary` (in `onPrimary` on a filled circle). A dot is a shape, so marks never rely on color alone (DEC-55) |
@@ -537,7 +537,7 @@ The row below the grid labels the list (a heading):
 
 | Mode | Text | Controls |
 |---|---|---|
-| Day | The selected day in `FormatStyle.FULL`; when it is today, followed by the label "Today" (`label_today`) | `TextButton` with `ic_date_range` "Select range" (`action_select_range`) |
+| Day | The selected day in `FormatStyle.FULL`; when it is today, followed by the label "Today" (`label_today`, `labelLarge`, in the today accent, DEC-117 (6)) | `TextButton` with `ic_date_range` "Select range" (`action_select_range`) |
 | Range | "17 Nov 2026 – 23 Nov 2026" (`date_range_both`, MEDIUM dates) | "Select range" (reopens the picker with the current range) and an `IconButton` `ic_close` "Clear range" (`action_clear_range`) |
 
 - "Select range" opens a `DatePickerDialog` that hosts a `DateRangePicker` (DEC-11, DEC-53) initialised with the current day as start and no end (day mode) or with the current range. Buttons "Cancel" and "OK"; OK is enabled only when both a start and an end are selected. Conversion follows section 3.5 rule 8. Verify at setup: `DateRangePicker` inside `DatePickerDialog` lays out at 200 % font on a compact phone.
@@ -1347,6 +1347,23 @@ Shown by "Rename…" in the overflow menu of People and Projects for the entity 
 
 Outcome: section 5.3.
 
+### 8.19 Theme (DEC-117)
+
+Shown by the "Theme" row of Settings (section 9.1). A single-choice list: one tap chooses and closes.
+
+| Part | Text |
+|---|---|
+| Title | "Theme" (`theme_title`), a `DialogTitle` (section 8.1) |
+| Options | "Default" (`theme_default`), "Ark" (`theme_ark`), "Doro" (`theme_doro`), in this order; the stored theme is selected |
+| Buttons | "Cancel" (`action_cancel`), alone, in the confirm slot; there is no OK |
+
+- Each option is one `Modifier.selectable(selected, role = Role.RadioButton)` row, full width and at least 56 dp high, holding `RadioButton(selected, onClick = null)` and the name in `bodyLarge`, with the test tag `theme_option_<AppTheme name>` (`theme_option_Default`, `theme_option_Ark`, `theme_option_Doro`). The options sit in a `Column(Modifier.selectableGroup())` inside `DialogContent`.
+- A tap on an option calls `SettingsViewModel.chooseTheme(theme)`, which acts only while this dialog is open, so a second tap before it is gone does nothing. It closes the dialog; a theme other than the stored one is written by `SettingsStore.setTheme` (one edit), and every screen changes at once (DEC-117 (4)); the stored theme writes nothing. A failed write (full disk) shows the `StorageFull` text (section 11.13) in a Long snackbar, and the row keeps the stored theme.
+- "Cancel", Back and a tap outside close it (`dismissDialog()`) and write nothing.
+- The `text` slot is wrapped in `SecureDialogWindow` without `hideOverlays` (section 8.1, DEC-102); `DialogProperties` keep their defaults, and `securePolicy` stays `Inherit` (DEC-67).
+- State: `SettingsDialog.Theme`, saved as `"Theme"` under `settingsDialog` (section 9.8), so it survives rotation and process death; it shows the stored theme and never saves a pending choice. Like every Settings dialog, it is not shown under the maintenance overlay or while the status host shows a dialog.
+- Composable: `ThemeDialog(current, onChoose, onDismiss)` in `ui/settings/ThemeDialog.kt`, test tag `theme_dialog`. It is in `dialogCatalog` (DEC-116; testing.md I-68, I-35, L-25, L-29).
+
 ## 9. Settings screen
 
 `SettingsScreen` and `SettingsViewModel` (`ui/settings`), opened from the gear action of any perspective (`SettingsKey`, DEC-51). What each setting does is defined in [security.md § 2](security.md#2-security-settings); this section defines the screen.
@@ -1372,15 +1389,18 @@ Order of sections and rows:
 | 7 | "Biometric lock" (`biometric_title`) | switch | section 9.4 | `ic_fingerprint` |
 | 8 | "Screenshot protection" (`screenshot_title`) | switch | always | `ic_screenshot_monitor` |
 | 9 | "Encrypt backups" (`encrypt_backups_title`) | switch | always | `ic_enhanced_encryption` |
+| | **Appearance** (`settings_section_appearance`) | header | always | |
+| 10 | "Theme" (`theme_title`) · the stored theme's name: "Default", "Ark" or "Doro" (`theme_default`, `theme_ark`, `theme_doro`); opens the theme dialog (section 8.19, DEC-117) | action | once the settings are known | `ic_palette` |
 | | **About** (`settings_section_about`) | header | always | |
-| 10 | "Version" (`about_version_title`) · the app's `versionName`, read with `PackageManager.getPackageInfo(packageName, 0)` (no `BuildConfig` is generated) | info | always | `ic_info` |
-| 11 | "Open-source notices" (`open_source_notices`) · "Licenses of the libraries in this app, including SQLCipher" (`open_source_notices_summary`) | action | always | `ic_description` |
+| 11 | "Version" (`about_version_title`) · the app's `versionName`, read with `PackageManager.getPackageInfo(packageName, 0)` (no `BuildConfig` is generated) | info | always | `ic_info` |
+| 12 | "Open-source notices" (`open_source_notices`) · "Licenses of the libraries in this app, including SQLCipher" (`open_source_notices_summary`) | action | always | `ic_description` |
 
 - The visible labels of rows 1 and 3 are the §4 texts, so no separate content description is set and TalkBack reads the label (DEC-55).
 - No "Clear all data" row in v1 (§8 lists it as "optional later").
 - While `DbMaintenance` runs an operation, the maintenance overlay covers the screen (section 10.6), so no row can start a second one.
 - `SettingsViewModel` re-reads the device-dependent inputs (biometric availability, `isDeviceSecure()`) in a `LifecycleResumeEffect`, so returning from system settings updates the screen.
 - Rows 4 to 9 appear once the settings and the key mode are known (the mode is never null in `Ready`); rows 4 and 7 also wait for the first `availability()` answer, so no row shows a state it then corrects.
+- Row 10 appears once the settings are known (always in `Ready`); its supporting text follows the stored theme.
 
 ### 9.2 Backup and restore rows
 
@@ -1510,7 +1530,7 @@ Outcomes of operations started in `Ready` are shown by the host in the shell; ou
 ### 9.8 Settings state
 
 `SettingsViewModel(handle: SavedStateHandle, requestedBackup: Boolean, maintenance: DbMaintenance, lock: AppLockController, settingsStore: SettingsStore, notes: NoteRepository, external: ExternalActivities, appTime: AppTime)`, built by `settingsFactory(graph, requestedBackup)` in the `SettingsKey` entry (`requestedBackup` = `SettingsKey.startBackup`), combines, with no database access except the one-shot `NoteRepository.hasAnyData()` of the backup offer (DEC-73):
-- `SettingsStore.settings` (screenshot protection, biometric lock, encrypt backups, the lock auto-off notice, the unlock backoff values);
+- `SettingsStore.settings` (screenshot protection, biometric lock, encrypt backups, the lock auto-off notice, the unlock backoff values, the theme);
 - the committed key mode (section 9.3);
 - biometric availability and `isDeviceSecure()` from `AppLockController`, refreshed on resume, including the biometric slot state `LockAvailability.slot: SlotState` (`NotUsed` outside `PASSWORD` mode or with the lock off, `Ready`, `Missing`, `Invalidated`, `Unknown` (DEC-77); [security.md § 7.1](security.md#71-availability-and-the-settings-row)) for the rows of section 9.4; `availability()` is a suspend call, made in `viewModelScope`.
 
@@ -1518,7 +1538,7 @@ Running operations, restore phases and outcomes are not part of it: the maintena
 
 `SettingsUiState(settings: Settings?, retryAtElapsedMs: Long, keyMode: KeyMode?, availability: LockAvailability?, dialog: SettingsDialog?, busy: Boolean, dialogError: AppError?, message: UserMessage?)`: `retryAtElapsedMs` is the stored backoff clamped by `UnlockBackoff.effectiveRetryAt` (section 8.8); `busy` disables the open dialog's buttons and the switches while a call runs; `dialogError` is the `WrongPassword` or `Throttled` of the open password dialog; `message` is the screen's own snackbar (a picker that could not open: `error_file_access` Long; a failed toggle or `hasAnyData()`; the outcomes of sections 8.14 and 8.16). `toString()` prints the key mode, the dialog, the busy flag, the error and the message id only (DEC-70).
 
-`SettingsDialog` is `PlainBackupWarning(share)`, `BackupPassword(share)`, `BackupOffer`, `KeyChange(flow: KeyFlow)` (`KeyFlow`: `EncryptOn`, `SetPassword`, `ChangePassword`, `RemovePassword`, `EncryptOff`), the `LockPassword` dialogs `LockOnPassword`, `SlotSetupPassword` (section 8.16) and `LockOffPassword` (section 8.14), and `Notices` (section 9.7). The open dialog is part of the UiState, saved as a String key like `ListDialog` (section 3.10), for example `"KeyChange:SetPassword"` or `"BackupPassword:share"`; an unknown key restores as no dialog. Password texts never are saved (section 8.1). `SavedStateHandle` keys:
+`SettingsDialog` is `PlainBackupWarning(share)`, `BackupPassword(share)`, `BackupOffer`, `KeyChange(flow: KeyFlow)` (`KeyFlow`: `EncryptOn`, `SetPassword`, `ChangePassword`, `RemovePassword`, `EncryptOff`), the `LockPassword` dialogs `LockOnPassword`, `SlotSetupPassword` (section 8.16) and `LockOffPassword` (section 8.14), `Notices` (section 9.7) and `Theme` (section 8.19), saved as `"Theme"`; `openTheme()` opens the theme dialog, and `chooseTheme(theme)` acts only while it is open. The open dialog is part of the UiState, saved as a String key like `ListDialog` (section 3.10), for example `"KeyChange:SetPassword"` or `"BackupPassword:share"`; an unknown key restores as no dialog. Password texts never are saved (section 8.1). `SavedStateHandle` keys:
 - `settingsDialog`: the dialog key;
 - `backupTarget`: the document `Uri` the picker returned while its backup password is asked (a picker result, never a secret; DEC-64), removed when that dialog closes;
 - `backupBeforePassword`: the pending step of the backup offer (DEC-73, section 8.8);
@@ -1533,7 +1553,7 @@ Running operations, restore phases and outcomes are not part of it: the maintena
 ### 10.1 Common rules
 
 - No gate screen shows note-derived data: no previews, names, counts or dates (DEC-66). The only dynamic texts are the app's own messages, system biometric error strings and the backoff countdown.
-- Layout: a centered column, at most 400 dp wide, padded by the safe-drawing insets and scrollable, so it works at 200 % font and in landscape. Top to bottom: the app logo (`R.drawable.ic_app_logo`, a resource alias of the vector `ic_launcher_foreground`, 72 dp, or 96 dp on the lock screen (section 10.4), decorative; the box is the 108 dp adaptive foreground with its safe-zone padding, so the glyph looks smaller than the box), or on the Corrupt, KeyUnavailable and open-error screens their error icon instead (sections 10.5, 10.7: 48 dp, `error` color, decorative), the title (`headlineSmall`, a heading), the body (`bodyLarge`), controls, then secondary actions.
+- Layout: a centered column, at most 400 dp wide, padded by the safe-drawing insets and scrollable, so it works at 200 % font and in landscape. Top to bottom: the app logo (`R.drawable.ic_app_logo`, a resource alias of the vector `ic_launcher_foreground`, 72 dp, or 96 dp on the lock screen (section 10.4), decorative; in Ark and Doro tinted with the theme's `primary` (`ThemeAccents.logoTint`, `ColorFilter.tint`), in Default drawn in its own `#6750A4` (DEC-117 (6)); test tag `gate_logo`; the box is the 108 dp adaptive foreground with its safe-zone padding, so the glyph looks smaller than the box), or on the Corrupt, KeyUnavailable and open-error screens their error icon instead (sections 10.5, 10.7: 48 dp, `error` color, decorative), the title (`headlineSmall`, a heading), the body (`bodyLarge`), controls, then secondary actions.
 - The root sets `paneTitle` to the screen title.
 - Messages are inline texts or dialogs; gate screens have no snackbar host.
 - System Back on a gate screen is not intercepted, except on the Forgot password screen (section 10.3) and on the maintenance screen (section 10.6), which consume it with `BackHandler(enabled = true)` like the overlay. Uncaught, Back moves the task to the background on API 31+ and finishes `MainActivity` on API 28–30 ([architecture.md § Back behavior](architecture.md#back-behavior)); `SessionGate` is application-scoped, so reopening the app shows the same gate state.
@@ -1699,7 +1719,7 @@ Shown in `Locked` with `password == null`, whatever the `resume` state (DEC-65, 
 
 ### 10.8 Starting
 
-- At activity creation the system splash screen stays up until the window policy is applied and the gate has left `Starting` ([architecture.md § MainActivity startup order](architecture.md#mainactivity-startup-order)). The splash shows the app logo on the theme background (section 13.6).
+- At activity creation the system splash screen stays up until the window policy is applied, the gate has left `Starting` and, once the stored theme is known, a composition in that theme has been applied (`splashHeld`, [architecture.md § MainActivity startup order](architecture.md#mainactivity-startup-order), DEC-117 (4)). The splash shows the app logo on the theme background (section 13.6): on API 31+ in the theme chosen before this start (from the next start after a choice), on API 28–30 always in Default's colors.
 - If `Starting` is shown after the splash has gone (a restart after a recovery operation), the screen is a blank `surface` without progress or text.
 
 ## 11. Strings
@@ -1926,6 +1946,7 @@ In `picker_entity_meta` the separator " · " is part of the resource; `%2$s` is 
 | `settings_title` | Settings | Settings title | §8 |
 | `settings_section_backup` | Backup and restore | Section header | §8 |
 | `settings_section_security` | Security | Section header | §8 |
+| `settings_section_appearance` | Appearance | Section header | DEC-117 |
 | `settings_section_about` | About | Section header | design |
 | `backup_all_data` | Backup all data | Settings row; its accessible name | verbatim §4 |
 | `backup_all_data_summary` | Save all notes, people and projects to a file | Settings row | design |
@@ -1956,6 +1977,10 @@ In `picker_entity_meta` the separator " · " is part of the resource; `%2$s` is 
 | `encrypt_backups_title` | Encrypt backups | Settings row | §8 |
 | `encrypt_backups_summary` | Protect backup files with a separate password | Settings row | DEC-83 |
 | `encrypt_backups_forced` | Always on while the database is encrypted | Settings row | DEC-83 |
+| `theme_title` | Theme | Settings row; theme dialog title | DEC-117 |
+| `theme_default` | Default | Theme row and dialog | DEC-117 |
+| `theme_ark` | Ark | Theme row and dialog | DEC-117 |
+| `theme_doro` | Doro | Theme row and dialog | DEC-117 |
 | `about_version_title` | Version | Settings row | design |
 | `open_source_notices` | Open-source notices | Settings row; notices title | design |
 | `open_source_notices_summary` | Licenses of the libraries in this app, including SQLCipher | Settings row | design |
@@ -2211,6 +2236,8 @@ TalkBack visits the row node first and then its checkbox, so the checkbox is alw
 | Picker rows | `Role.Checkbox` (multi-select) or `selectable` (single-select); the "All people" / "All projects" row is a `clickable` with `Role.Button` (DEC-112); section headers are headings |
 | Settings switches | `Role.Switch` on the whole row; the headline is the name |
 | Backup and restore rows | Accessible names "Backup all data" and "Restore from backup" (verbatim §4) |
+| Theme row (section 9.1) | One `clickable(role = Button)` node: "Theme" and the stored theme's name |
+| Theme dialog (section 8.19) | The title is a heading (`DialogTitle`); the three options are in a `selectableGroup`, each one `selectable` node with `Role.RadioButton`, named by its text, with its selected state; "Cancel" is a button |
 | Password fields | `OutlinedSecureTextField` exposes `SemanticsProperties.Password` (testing.md L-25); the show/hide button has its own description |
 | "Use password" (lock screen), "Use fingerprint" (password screen) | `TextButton`s whose visible label is the accessible name; at least 48 dp high. They follow the primary "Unlock" button in reading and focus order |
 | Password screen reason line | Plain text in reading order between the body and the field; not a live region, because it is fixed while the screen is shown. The field takes input focus when the screen appears, so a TalkBack user might skip the line: the screen therefore announces it once through `Announcer` when it appears with a `reason` other than `None` (section 12.3) |
@@ -2269,7 +2296,8 @@ Layouts hold at 200 % font scale, including Android 14+ non-linear scaling (DEC-
 | Active filter chip | The value replaces the dimension name and a leading icon appears |
 | Errors | Error text, never only a red outline |
 
-- Text uses M3 color roles on their matching surfaces (`onSurface`, `onSurfaceVariant`, `onPrimary`, `onPrimaryContainer`, `onSecondaryContainer`, `error`), which meet 4.5:1 in the baseline and dynamic schemes. Enabled text never gets an extra alpha.
+- Text uses M3 color roles on their matching surfaces (`onSurface`, `onSurfaceVariant`, `onPrimary`, `onPrimaryContainer`, `onSecondaryContainer`, `error`, and in Ark and Doro the today accent `tertiary`), which meet 4.5:1 in the baseline, dynamic, Ark and Doro schemes. For the four fixed schemes and the baseline, testing.md I-71 checks every text role on each of the ten surface roles and every on-role on its role at 4.5:1, outlines and the selection and today marks at 3:1, and the system bar icons at 4.5:1 against the colors behind the bars (DEC-117 (3)); the text-selection highlight and the state fills are exempt, as in the baseline, because the selection is transient and a non-color cue in the table above carries each state. Enabled text never gets an extra alpha.
+- In Doro's dark scheme `primary` and `error` are both light pinks (dE2000 13.7): "Overdue" keeps its word and `ic_error`, and destructive buttons (section 8.1) their words, so no meaning rests on that hue (DEC-117 (3); testing.md M-33 (c)).
 
 ### 12.7 Focus and keyboard
 
@@ -2304,7 +2332,9 @@ UI tests find nodes by these `Modifier.testTag` values; texts are asserted as li
 | `action_settings` | The Settings action of a perspective's top app bar (section 2.2) |
 | `entity_menu`, `rename_field` | The overflow button of Individual and Project while an entity is shown (section 4.2), and the field of the rename dialog (section 8.17) |
 | `settings_list` | The scrolling column of the Settings screen |
-| `settings_backup`, `settings_share`, `settings_restore`, `settings_encryption`, `settings_password_set`, `settings_password_change`, `settings_password_remove`, `settings_biometric`, `settings_screenshot`, `settings_encrypt_backups`, `settings_notices` | Settings rows 1–3, 5–9 and 11 (section 9.1) |
+| `settings_backup`, `settings_share`, `settings_restore`, `settings_encryption`, `settings_password_set`, `settings_password_change`, `settings_password_remove`, `settings_biometric`, `settings_screenshot`, `settings_encrypt_backups`, `settings_theme`, `settings_notices` | Settings rows 1–3, 5–10 and 12 (section 9.1) |
+| `theme_dialog`, `theme_option_Default`, `theme_option_Ark`, `theme_option_Doro` | The theme dialog and its options (section 8.19) |
+| `gate_logo` | The gate screens' logo (section 10.1) |
 | `settings_enroll`, `settings_no_screen_lock` | "Set up" of the enroll hint (section 9.4); the no-screen-lock card (section 9.3) |
 | `backup_plain_warning`, `backup_password_dialog`, `key_change_dialog` | The dialogs of sections 8.5, 8.6 and 8.8 |
 | `restore_password_field`, `restore_db_password_field` | The password fields of the restore's `NeedsBackupPassword` and `NeedsDatabasePassword` dialogs (section 8.7) |
@@ -2313,25 +2343,89 @@ UI tests find nodes by these `Modifier.testTag` values; texts are asserted as li
 
 ## 13. Visual system
 
-### 13.1 Theme and color (DEC-56)
+### 13.1 Theme and color (DEC-56, DEC-117)
 
 ```kotlin
 @Composable
-fun DoroTheme(content: @Composable () -> Unit) {          // ui/theme
+fun DoroTheme(theme: AppTheme = AppTheme.Default, content: @Composable () -> Unit) {   // ui/theme; MainActivity passes the theme
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()                          // static fallback: the M3 baseline scheme
-        else -> lightColorScheme()
+    val dynamic: (() -> ColorScheme)? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }
+    } else null                                                                             // built inside the check: lint NewApi
+    val colors = colorSchemeOf(theme, dark, dynamic)
+    CompositionLocalProvider(LocalThemeAccents provides accentsOf(theme, colors)) {
+        MaterialTheme(colorScheme = colors, typography = Typography(), shapes = Shapes(), content = content)
     }
-    MaterialTheme(colorScheme = colors, typography = Typography(), shapes = Shapes(), content = content)
+}
+
+/** The only production place that picks a scheme (DEC-117 (3)). */
+fun colorSchemeOf(theme: AppTheme, dark: Boolean, dynamic: (() -> ColorScheme)?): ColorScheme = when (theme) {
+    AppTheme.Default -> dynamic?.invoke() ?: if (dark) darkColorScheme() else lightColorScheme()   // DEC-56, as before
+    AppTheme.Ark -> if (dark) ArkDark else ArkLight
+    AppTheme.Doro -> if (dark) DoroDark else DoroLight
 }
 ```
 
-- The theme follows the system light/dark setting; there is no in-app theme switch in v1 (DEC-56).
-- Dynamic color on API 31+; below, the M3 baseline schemes with their library default values. A brand palette later replaces only the two fallback schemes in `ui/theme`.
-- Screens use color roles only (`primary`, `surface`, `onSurfaceVariant`, `error`, …), never hard-coded colors, so dynamic color, dark theme and contrast work everywhere.
+- Three themes, chosen in Settings (section 8.19) and passed in by `MainActivity` ([architecture.md § MainActivity startup order](architecture.md#mainactivity-startup-order)): Default (the first-run value), Ark and Doro. Every theme follows the system light or dark setting (DEC-117 (2)).
+- Default: dynamic color on API 31+; below, the M3 baseline schemes with their library default values (DEC-56).
+- Ark and Doro: fixed schemes in `ui/theme/ThemeSchemes.kt` (`ArkLight`, `ArkDark`, `DoroLight`, `DoroDark`), built with material3 1.4.0's 48-role `ColorScheme` constructor, every role named; `lightColorScheme` and `darkColorScheme` fill an omitted role with the baseline purple, and a `copy` of a baseline scheme keeps it, so neither is used. They never use dynamic color. Ark light is the Ark by day (deep azure on cool near-white, steel blue, gold), Ark dark the Ark by night (hologram cyan on the dome's navy, gold), Doro light hair pink, white and ink with mauve and lavender, Doro dark plum-black with hair-pink highlights and lavender. The owner chose (2026-11-28) Ark's `primary` `#006495` light and `#47D6FD` dark, and Doro's lavender `tertiary` `#685589` light and `#D2BCF7` dark (DEC-117 (2)).
+- The table holds every role; testing.md I-70 copies its 192 values as literals, so changing a value here changes the test. The values come from the FF-16 design of 2026-11-28 (the research's palettes: Doro by HCT, Ark by OKLCH hue and chroma at CIE L* tones; the 12 fixed roles at tones 90, 80, 10 and 30, equal in light and dark; DEC-117 (3)), never from a tool run in the build.
+
+| # | Role | `ArkLight` | `ArkDark` | `DoroLight` | `DoroDark` |
+|---|---|---|---|---|---|
+| 1 | `primary` | `#006495` | `#47D6FD` | `#96416B` | `#FEB1D1` |
+| 2 | `onPrimary` | `#FFFFFF` | `#003543` | `#FFFFFF` | `#5C113B` |
+| 3 | `primaryContainer` | `#C6E7FF` | `#004E5F` | `#FEB1D1` | `#792952` |
+| 4 | `onPrimaryContainer` | `#004B71` | `#B0ECFF` | `#5C113B` | `#FFD8E6` |
+| 5 | `inversePrimary` | `#47D6FD` | `#006495` | `#FEB1D1` | `#96416B` |
+| 6 | `secondary` | `#455F86` | `#ABC8F4` | `#785668` | `#E5BBD0` |
+| 7 | `onSecondary` | `#FFFFFF` | `#193054` | `#FFFFFF` | `#442738` |
+| 8 | `secondaryContainer` | `#D2E4FF` | `#2E476C` | `#FFD8EA` | `#5D3D4E` |
+| 9 | `onSecondaryContainer` | `#2E476C` | `#D2E4FF` | `#442738` | `#FFD8EA` |
+| 10 | `tertiary` | `#745B00` | `#EAC24D` | `#685589` | `#D2BCF7` |
+| 11 | `onTertiary` | `#FFFFFF` | `#3D2F00` | `#FFFFFF` | `#382757` |
+| 12 | `tertiaryContainer` | `#FFE08B` | `#584400` | `#EBDCFF` | `#4F3E70` |
+| 13 | `onTertiaryContainer` | `#584400` | `#FFE08B` | `#382757` | `#EBDCFF` |
+| 14 | `background` | `#F7F9FE` | `#0D131F` | `#FFF8F8` | `#191114` |
+| 15 | `onBackground` | `#1A1C1E` | `#E0E3E7` | `#21191C` | `#EEDFE2` |
+| 16 | `surface` | `#F7F9FE` | `#0D131F` | `#FFF8F8` | `#191114` |
+| 17 | `onSurface` | `#1A1C1E` | `#E0E3E7` | `#21191C` | `#EEDFE2` |
+| 18 | `surfaceVariant` | `#DAE3F0` | `#3D4757` | `#F6DCE4` | `#544249` |
+| 19 | `onSurfaceVariant` | `#404752` | `#BFC7D4` | `#544249` | `#D9C0C8` |
+| 20 | `surfaceTint` | `#006495` | `#47D6FD` | `#96416B` | `#FEB1D1` |
+| 21 | `inverseSurface` | `#2F3033` | `#E0E3E7` | `#372E31` | `#EEDFE2` |
+| 22 | `inverseOnSurface` | `#EEF1F5` | `#29313E` | `#FDEDF1` | `#372E31` |
+| 23 | `error` | `#BD0F18` | `#FFB4AA` | `#BA1A1A` | `#FFB4AB` |
+| 24 | `onError` | `#FFFFFF` | `#690006` | `#FFFFFF` | `#690005` |
+| 25 | `errorContainer` | `#FFDAD5` | `#93000C` | `#FFDAD6` | `#93000A` |
+| 26 | `onErrorContainer` | `#93000C` | `#FFDAD5` | `#690005` | `#FFDAD6` |
+| 27 | `outline` | `#707883` | `#8692A3` | `#867279` | `#A18B92` |
+| 28 | `outlineVariant` | `#BFC7D4` | `#3D4757` | `#D9C0C8` | `#544249` |
+| 29 | `scrim` | `#000000` | `#000000` | `#000000` | `#000000` |
+| 30 | `surfaceBright` | `#F7F9FE` | `#323947` | `#FFF8F8` | `#40373A` |
+| 31 | `surfaceContainer` | `#ECEEF2` | `#19202C` | `#FAEAEE` | `#251D20` |
+| 32 | `surfaceContainerHigh` | `#E6E8EC` | `#232A37` | `#F4E4E8` | `#30282B` |
+| 33 | `surfaceContainerHighest` | `#E0E3E7` | `#2E3542` | `#EEDFE2` | `#3B3235` |
+| 34 | `surfaceContainerLow` | `#F1F4F8` | `#151C28` | `#FFF0F3` | `#21191C` |
+| 35 | `surfaceContainerLowest` | `#FFFFFF` | `#080E19` | `#FFFFFF` | `#130C0F` |
+| 36 | `surfaceDim` | `#D8DADE` | `#0D131F` | `#E6D7DA` | `#191114` |
+| 37 | `primaryFixed` | `#B0ECFF` | `#B0ECFF` | `#FFD8E6` | `#FFD8E6` |
+| 38 | `primaryFixedDim` | `#47D6FD` | `#47D6FD` | `#FEB1D1` | `#FEB1D1` |
+| 39 | `onPrimaryFixed` | `#001F28` | `#001F28` | `#3D0024` | `#3D0024` |
+| 40 | `onPrimaryFixedVariant` | `#004E5F` | `#004E5F` | `#792952` | `#792952` |
+| 41 | `secondaryFixed` | `#D2E4FF` | `#D2E4FF` | `#FFD8EA` | `#FFD8EA` |
+| 42 | `secondaryFixedDim` | `#ABC8F4` | `#ABC8F4` | `#E5BBD0` | `#E5BBD0` |
+| 43 | `onSecondaryFixed` | `#051B3C` | `#051B3C` | `#2D1322` | `#2D1322` |
+| 44 | `onSecondaryFixedVariant` | `#2E476C` | `#2E476C` | `#5D3D4E` | `#5D3D4E` |
+| 45 | `tertiaryFixed` | `#FFE08B` | `#FFE08B` | `#EBDCFF` | `#EBDCFF` |
+| 46 | `tertiaryFixedDim` | `#EAC24D` | `#EAC24D` | `#D2BCF7` | `#D2BCF7` |
+| 47 | `onTertiaryFixed` | `#241A00` | `#241A00` | `#231141` | `#231141` |
+| 48 | `onTertiaryFixedVariant` | `#584400` | `#584400` | `#4F3E70` | `#4F3E70` |
+
+- Accents (`ui/theme/ThemeAccents.kt`, DEC-117 (6)): `DoroTheme` provides `ThemeAccents` from `accentsOf(theme, colors)`. Default: `logoTint` = `Color.Unspecified` (the logo's own `#6750A4`, section 10.1) and `today` = `primary`, so Default looks as before. Ark and Doro: `logoTint` = `primary` and `today` = `tertiary`. `todayAccent()` reads `today` (`primary` outside `DoroTheme`); the Calendar's today ring and number and its "Today" label use it (sections 4.4.1, 4.4.2), and the four date pickers (sections 3.5, 4.4.2, 5.3, 6.5) pass `colors = todayAccentPickerColors()` (`DatePickerDefaults.colors(todayContentColor = todayAccent(), todayDateBorderColor = todayAccent())`), whose other colors stay M3's. No material3 component the app uses draws `tertiary`, so this is where Ark's gold and Doro's lavender show.
+- Screens use color roles and these accents only, never hard-coded colors. Between themes only colors change: typography, shapes, layout and icons stay, and no game motifs, art, logos or fonts are drawn or bundled (DEC-117 (3)).
+- Contrast: section 12.6 and testing.md I-71. Window, splash and launcher icon: section 13.6.
 
 ### 13.2 Typography, shapes and spacing
 
@@ -2341,6 +2435,7 @@ fun DoroTheme(content: @Composable () -> Unit) {          // ui/theme
 ### 13.3 Edge-to-edge and insets
 
 - `MainActivity` calls `enableEdgeToEdge()` before `setContent` (DEC-13, [architecture.md § MainActivity startup order](architecture.md#mainactivity-startup-order)), on every API level, so API 28–34 look like API 35 and later. `windowOptOutEdgeToEdgeEnforcement` is never used (DEC-01).
+- Every theme follows the system's light or dark setting (DEC-117 (2)), so the automatic bar style of `enableEdgeToEdge()` keeps the bar icons readable in every theme (testing.md I-71's bar rule, the selection bar included); it is not called again on a theme change. The window background is a `ColorDrawable` of the theme's background (section 13.6); on Android 15+ the 3-button navigation bar is expected to follow it (developer documentation, not observed; testing.md M-33 (b)), and readability does not depend on it.
 - Every screen is a `Scaffold`; its top app bar takes the status-bar and cutout insets, and its content padding covers the rest (`ScaffoldDefaults.contentWindowInsets`).
 - In the shell, the navigation bar or rail takes the insets on its side. Inner screen Scaffolds must not add them a second time. Verify at setup: whether the pinned `NavigationSuiteScaffold` consumes the insets its bar or rail uses; if it does not, inner Scaffolds pass `contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.navigationBars)` while the bar is shown, and exclude the start side while the rail is shown. Test with gesture and 3-button navigation on the test phone (DEC-15; testing.md M-11). Until M-11 settles it on the phone, no exclusion is applied (T15).
 - The create button and snackbars stay above the navigation bar and the gesture area; lists add bottom content padding so the last row scrolls clear of the button (section 2.3).
@@ -2372,7 +2467,7 @@ fun DoroTheme(content: @Composable () -> Unit) {          // ui/theme
 | `ic_check_circle_filled`, `ic_radio_button_unchecked` | Selection marks |
 | `ic_select_all`, `ic_add_link`, `ic_edit_calendar`, `ic_delete` | Selection mode |
 | `ic_chevron_left`, `ic_chevron_right`, `ic_date_range` | `MonthGrid` and Calendar header |
-| `ic_save`, `ic_share`, `ic_restore`, `ic_warning`, `ic_lock`, `ic_password`, `ic_fingerprint`, `ic_screenshot_monitor`, `ic_enhanced_encryption`, `ic_info`, `ic_description` | Settings rows |
+| `ic_save`, `ic_share`, `ic_restore`, `ic_warning`, `ic_lock`, `ic_password`, `ic_fingerprint`, `ic_screenshot_monitor`, `ic_enhanced_encryption`, `ic_info`, `ic_description`, `ic_palette` | Settings rows (`ic_palette`: the Theme row, DEC-117; path data written offline, visual check in SPEC T23) |
 | `ic_key_off` | KeyUnavailable screen |
 | `ic_visibility`, `ic_visibility_off` | Show / hide toggle of `PasswordField` (section 8.1) |
 
@@ -2387,10 +2482,20 @@ fun DoroTheme(content: @Composable () -> Unit) {          // ui/theme
 | `<activity .MainActivity>` | `android:theme` | `@style/Theme.Doro.Starting` |
 | `<activity .MainActivity>` | `android:windowSoftInputMode` | `adjustResize` (section 6.13) |
 
-- Launcher icon: an adaptive icon (`res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`; minSdk 28 needs no bitmap fallbacks) with `@drawable/ic_launcher_foreground` (a vector), `@color/ic_launcher_background` and a `<monochrome>` layer `@drawable/ic_launcher_monochrome` for themed icons on API 33+. Until the owner supplies artwork, the foreground is the Material Symbols `sticky_note_2` glyph on the baseline primary color. `R.drawable.ic_app_logo` (gate screens, splash) is the same glyph.
-- `Theme.Doro.Starting`: parent `Theme.SplashScreen` (core-splashscreen), `windowSplashScreenBackground` = `@color/window_background`, `windowSplashScreenAnimatedIcon` = `@drawable/ic_launcher_foreground`, `postSplashScreenTheme` = `@style/Theme.Doro`.
+- Launcher icon: an adaptive icon (`res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`; minSdk 28 needs no bitmap fallbacks) with `@drawable/ic_launcher_foreground` (a vector), `@color/ic_launcher_background` and a `<monochrome>` layer `@drawable/ic_launcher_monochrome` for themed icons on API 33+. Until the owner supplies artwork, the foreground is the Material Symbols `sticky_note_2` glyph on the baseline primary color. `R.drawable.ic_app_logo` (gate screens, splash) is the same glyph. The themes leave the launcher icon unchanged (FF-18); the gate screens tint the logo in Ark and Doro (section 10.1).
+- `Theme.Doro.Starting`: parent `Theme.SplashScreen` (core-splashscreen), `windowSplashScreenBackground` = `@color/window_background`, `windowSplashScreenAnimatedIcon` = `@drawable/ic_launcher_foreground`, `postSplashScreenTheme` = `@style/Theme.Doro`. It stays the manifest's launch theme in every theme (DEC-117 (5)).
+- `Theme.Doro.Starting.Ark` and `Theme.Doro.Starting.Doro` (DEC-117 (5)): parent `Theme.Doro.Starting`; `windowSplashScreenBackground` = `@color/ark_background` or `@color/doro_background`; `windowSplashScreenAnimatedIcon` = `@drawable/ic_splash_ark` or `@drawable/ic_splash_doro`. They are not in the manifest. On API 31+ `applyAppearance` passes the chosen one to `SplashScreen.setSplashScreenTheme` (0, `Resources.ID_NULL`, for Default: back to the manifest theme) for the first theme value of each process and on every change, and the system shows it from the next start; core-splashscreen 1.2.0 maps the platform's `android:windowSplashScreen*` attributes to these on v31. The system keeps the style by name, so the two names never change; testing.md L-57 checks them on the release-configured `qa` build.
+- `ic_splash_ark` and `ic_splash_doro`: `ic_launcher_foreground` with `android:fillColor` `@color/ark_primary` or `@color/doro_primary` (testing.md I-74).
 - `Theme.Doro`: parent `android:Theme.Material.Light.NoActionBar` in `values/` and `android:Theme.Material.NoActionBar` in `values-night/`; `android:windowBackground` = `@color/window_background`. No View-based Material Components dependency is added for this.
-- `@color/window_background`: `#FEF7FF` in `values/`, `#141218` in `values-night/`, the `background` of the M3 baseline light and dark schemes, so the window behind the first frame matches the fallback theme. Verify at setup: both values against `lightColorScheme().background` and `darkColorScheme().background` of the pinned material3.
+- `@color/window_background`: `#FEF7FF` in `values/`, `#141218` in `values-night/`, the `background` of the M3 baseline light and dark schemes, so the window behind the first frame matches the fallback theme. testing.md I-74 pins both values against `lightColorScheme().background` and `darkColorScheme().background` of the pinned material3 (DEC-117; this replaces the Verify at setup). `@color/ark_background`, `@color/ark_primary`, `@color/doro_background` and `@color/doro_primary` hold `ArkLight`'s and `DoroLight`'s `background` and `primary` in `values/` and `ArkDark`'s and `DoroDark`'s in `values-night/` (I-74).
+- Runtime (DEC-117 (5)): for every theme value an activity receives, `applyAppearance` sets a `ColorDrawable` of the theme's background as the window background (`@color/window_background` for Default), so whatever shows of the window follows the theme without a recreation.
+
+Cold start per API level (DEC-117 (4), (5)):
+
+| API | Before the first app frame | First app frame |
+|---|---|---|
+| 28–30 | The start window of the manifest theme: Default's colors and glyph in every theme (no API chooses it per start) | In the stored theme (`splashHeld`) |
+| 31+ | The system splash in the style the last `setSplashScreenTheme` persisted: the chosen theme from the next start after a choice, the manifest's at the first start after install; one start after DEC-09's reset may still show the earlier theme's. Not observed on API 31–32 (no device, DEC-15) nor yet on HyperOS (testing.md M-34) | In the stored theme |
 
 ### 13.7 Motion
 

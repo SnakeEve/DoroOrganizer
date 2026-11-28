@@ -111,8 +111,11 @@ One Gradle module `:app` (DEC-03), plus the build-only included build `build-log
 
 ```
 com.doro.organizer
-├── DoroApplication, AppContainer, MainActivity, BackupFileProvider
-│                      process entry, DI root, single FragmentActivity, empty FileProvider subclass (security.md § 9.1)
+├── DoroApplication, AppContainer, MainActivity, BackupFileProvider, WindowPolicyApplier, AppearanceApplier
+│                      process entry, DI root, single FragmentActivity, empty FileProvider subclass (security.md § 9.1),
+│                      the window policy's calls (applyWindowPolicy, PolicyWindow, ActivityWindow), the theme's window
+│                      and splash calls and the splash hold (applyAppearance, AppearanceWindow, ActivityAppearance,
+│                      SplashThemeRecord, splashHeld; DEC-117)
 ├── core/
 │   ├── time/         AppTime, DefaultAppTime, TimeChangeReceiver
 │   ├── io/           syncDirectory, syncFile (db-lifecycle.md § Generation commit; security and data.maintenance share them, and security may not import data)
@@ -125,7 +128,7 @@ com.doro.organizer
 ├── model/            pure Kotlin, the vocabulary of the repository and UI signatures:
 │                     Perspective, EntityKind, DateFilter, NoteFilter, NoteQuery, toQuery(), SearchText,
 │                     NoteRow, EntityRef, EntityOption, NoteDetail, NoteDraft, NewEntity, SaveResult, BatchResult,
-│                     DeleteImpact, EntityDeleteResult, DraftInsert, KeyMode, WindowPolicy, UnlockBackoff, PasswordReminder,
+│                     DeleteImpact, EntityDeleteResult, DraftInsert, KeyMode, WindowPolicy, AppTheme (DEC-117), UnlockBackoff, PasswordReminder,
 │                     PasswordReason, UnlockRoute, capChars (TextLimits), backupFileName (the SAF and share name, DEC-83;
 │                     in model because ui builds the suggested CreateDocument name, ui.md § 9.2)
 ├── settings/         SettingsStore, DefaultSettingsStore, Settings (Preferences DataStore), DraftInserts (nav.draft_inserts codec)
@@ -142,7 +145,8 @@ com.doro.organizer
     ├── MainContent   the shell: navigation suite, entry provider, result bus (§ Keys and stacks)
     ├── ShellDialogs, SlotOfferViewModel   the shell's notices and set-up offer (ui.md § 2.4, § 8.13; DEC-101)
     ├── navigation/   keys, PickerPurpose, NavigationState, Navigator
-    ├── theme/        Material 3 theme (DEC-56)
+    ├── theme/        Material 3 theme (DEC-56, DEC-117): DoroTheme, colorSchemeOf, ThemeSchemes (ArkLight, ArkDark,
+    │                 DoroLight, DoroDark), ThemeAccents (accentsOf, LocalThemeAccents, todayAccent, todayAccentPickerColors)
     ├── common/       NoteRowItem (NoteRowUi, toRowUi), EntityPicker (EntityPickerViewModel), MonthGrid (DaySelection, MonthPages),
     │                 DateFormats (ui.md § 11.14), DelayedProgress, SecureDialogWindow, NoPersonalizedLearning (security.md § 11),
     │                 DialogTitle (Modifier.dialogTitle, DatePickerDialogTitle, DateRangePickerDialogTitle: every dialog and sheet
@@ -264,7 +268,7 @@ NoteRepository, EntityRepository: business rules and transactions (data-layer.md
 DatabaseHolder.observe { db -> dao flow } and withDb { } (db-lifecycle.md)          -> Room DAOs -> SQLCipher
 ```
 
-1. Composables receive UiState and lambdas. They never touch repositories, DatabaseHolder or SettingsStore; only UI-local state (focus, scroll, an open menu) lives in Compose. One stated exception: `DoroRoot` reads `settings.dataEpoch` from `UiGraph.settingsStore` to reset the content's state ([Data reset](#data-reset), DEC-58).
+1. Composables receive UiState and lambdas. They never touch repositories, DatabaseHolder or SettingsStore; only UI-local state (focus, scroll, an open menu) lives in Compose. One stated exception: `DoroRoot` reads `settings.dataEpoch` from `UiGraph.settingsStore` to reset the content's state ([Data reset](#data-reset), DEC-58). The color theme is not read by a composable either: `MainActivity` collects it from `SettingsStore.settings` and passes it to `DoroTheme` (DEC-117; [MainActivity startup order](#mainactivity-startup-order)).
 2. Each ViewModel exposes one `StateFlow<XUiState>` built with `stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)`. UiState classes are immutable and carry an explicit loading state, so "(No data)" never flashes (DEC-25).
 3. The database is the single source of truth for lists. A write never patches UiState; Room invalidation re-emits the affected queries, which is what moves rows between groups (DEC-54). The editor draft is the only data the UI holds (DEC-37).
 4. Repositories own every business rule and transaction: one public write method per user operation, one transaction, one `now` from AppTime (DEC-20). The rules are in [data-layer.md § Write rules](data-layer.md#write-rules). ViewModels never chain two writes into one logical operation.
@@ -347,7 +351,7 @@ open class DoroApplication : Application() {
 
 How instrumented tests replace the container and start the gate: [testing.md § 7](testing.md#7-fixtures-and-fakes) (Wiring).
 
-`AppContainer` is an open class whose members are `open val ... by lazy`. Every member type except the dispatchers and the scope is an interface named after its component with one production class `Default<Name>`; `Fake<Name>` doubles exist only where [testing.md § 7](testing.md#7-fixtures-and-fakes) lists them: `AppTime`, `SettingsStore`, `KeyVault`, the biometric gateway and the process lifecycle. Repositories, DatabaseHolder, DbMaintenance and AppLockController are never faked: tests use the real ones, on a real SQLCipher file, with the real re-lock rules over the fake gateway. JVM tests construct the `reduce()` function of SessionGate and the pure policies directly, and run the real `DefaultAppLockController` and `DefaultSessionGate` over the fakes (`LockFixture`, [testing.md § 7](testing.md#7-fixtures-and-fakes)); ViewModels are tested instrumented on the real repositories ([testing.md § 1](testing.md#1-test-layers)).
+`AppContainer` is an open class whose members are `open val ... by lazy`. Every member type except the dispatchers, the scope, `windowPolicy` and `splashThemeRecord` is an interface named after its component with one production class `Default<Name>`; `Fake<Name>` doubles exist only where [testing.md § 7](testing.md#7-fixtures-and-fakes) lists them: `AppTime`, `SettingsStore`, `KeyVault`, the biometric gateway and the process lifecycle. Repositories, DatabaseHolder, DbMaintenance and AppLockController are never faked: tests use the real ones, on a real SQLCipher file, with the real re-lock rules over the fake gateway. JVM tests construct the `reduce()` function of SessionGate and the pure policies directly, and run the real `DefaultAppLockController` and `DefaultSessionGate` over the fakes (`LockFixture`, [testing.md § 7](testing.md#7-fixtures-and-fakes)); ViewModels are tested instrumented on the real repositories ([testing.md § 1](testing.md#1-test-layers)).
 
 | Member | Notes |
 |---|---|
@@ -369,6 +373,7 @@ How instrumented tests replace the container and start the gate: [testing.md § 
 | `appLockController` | takes `biometricGateway`, `externalActivities`, `settingsStore`, `keyVault` (route, slot status and ciphers, `verifyPassword`, `verifyBiometric`, reminder), `appTime`, `processLifecycle`, a `() -> LockListener` provider (SessionGate) and a `() -> BiometricSlotWriter` provider (DbMaintenance) ([Event wiring](#event-wiring)), plus `texts = { PromptTexts.from(app) }` (the prompt strings, resolved at every prompt), `dispatchers`, `applicationScope` and `sdkInt` (default `Build.VERSION.SDK_INT`; [security.md § 7.3](security.md#73-applockcontroller-and-mainactivity)); E2 calls `reportKekBroken()` on it |
 | `sessionGate` | `DefaultSessionGate`; implements `LockListener`, `CorruptionListener` and `MaintenanceListener` ([Event wiring](#event-wiring)). The container keeps it in a private member `gate: DefaultSessionGate`, which the listener providers return, and `open val sessionGate: SessionGate by lazy { gate }` exposes the same instance |
 | `windowPolicy: StateFlow<WindowPolicy>` | below |
+| `splashThemeRecord: SplashThemeRecord` | a plain class (no interface): the theme whose splash style this process last set (`applied`), main thread only; read and written by `applyAppearance` (DEC-117 (5), SPEC T38) |
 
 Build order: `files`, `databaseHolder`, `noteRepository` and `entityRepository` join `AppContainer` together when SessionGate is wired (SPEC T14), because the holder's corruption listener is the gate and a container member without a caller would be dead code. `keyVault` (`DefaultKeyVault.create(app, settingsStore, appTime, dispatchers)`, [security.md § 3.6](security.md#36-keyvault-surface)) joins at the same point for the same reason: its callers are `dbMaintenance`, `appLockController` and the gate's effects, and `dbMaintenance` itself needs `databaseHolder`. `faultHook`, `dbMaintenance` (`DefaultDbMaintenance`) and the `ProcessLifecycleOwner` ON_START observer that calls `dbMaintenance.sweepShareFiles()` join at the same point (T14): the listener of `dbMaintenance` is the gate, and its other callers are the gate's effects, `appLockController` and the Settings screens. Both `files` (`DbFiles.forApp`) and `keyVault` (`DefaultKeyVault.create`) are built on the same `context.noBackupFilesDir`, because the commits sync the key-state's directory through `files.noBackupDir` (db-lifecycle.md § Files on disk); Both paths are derived from `applicationInfo.dataDir` (`<dataDir>/no_backup`) rather than from the `noBackupFilesDir` getter, which creates the directory on the calling thread, so construction stays free of I/O; `ContainerWiringTest` checks the wiring (`DefaultKeyVault.stateFile` is `internal` for it). The DbMaintenance tests build `DefaultDbMaintenance` directly (`MaintenanceSetup`, [testing.md § 7](testing.md#7-fixtures-and-fakes)), and the vault tests build `DefaultKeyVault` directly (`KeyVaultRule`, [testing.md § 7](testing.md#7-fixtures-and-fakes)). The holder and repository tests build the production classes through `TestDatabases` ([testing.md § 7](testing.md#7-fixtures-and-fakes)); no interim or fake holder exists.
 
@@ -416,7 +421,7 @@ interface UiGraph : GateGraph {
 
 ### SettingsStore
 
-`SettingsStore` is the only DataStore user. It exposes `settings: StateFlow<Settings?>` (null until the first read), `suspend fun snapshot(): Settings` (reads DataStore directly, so it is current right after an edit), one setter per toggle (`setScreenshotProtection`, `setBiometricLock`, `setEncryptBackups`), `setLockAutoOff()` (one edit: `security.app_lock = false` and `security.lock_auto_off_notice = true`, the auto-off of [security.md § 7.6](security.md#76-device-credential-fallback-q7)), `clearLockAutoOffNotice()` (sets `security.lock_auto_off_notice = false` once the shell has shown the notice; the owner table of security.md § 2 names "the shell notice (clear)" as the writer of this key, and no toggle setter covers it), `setBackoff(failures, retryAtElapsedMs)`, `recordPasswordVerified(epochMillis)` (one edit: `security.unlock_failures = 0`, `security.unlock_retry_at = 0` and `security.password_verified_at = epochMillis`, the success-path write of [security.md § 3.6](security.md#36-keyvault-surface); called only by `KeyVault`, DEC-74, DEC-75; there is no setter for the timestamp alone), `setRemembered(kind: EntityKind, id: Long)` (writes that kind's key only) and `forgetRemembered(kind, id)` (removes it only while it still holds `id`, compared inside the edit), so the Individual and Project perspectives and the existence probe never overwrite each other's choice (DEC-28, DEC-99), `clearRemembered(kind)` (removes that kind's key whatever it holds: "All people" / "All projects", DEC-112), the draft-insert record below, `resetSecurity()` and `onDataReplaced()`. Values are never user text, secrets or URIs.
+`SettingsStore` is the only DataStore user. It exposes `settings: StateFlow<Settings?>` (null until the first read), `suspend fun snapshot(): Settings` (reads DataStore directly, so it is current right after an edit), one setter per toggle (`setScreenshotProtection`, `setBiometricLock`, `setEncryptBackups`), `setLockAutoOff()` (one edit: `security.app_lock = false` and `security.lock_auto_off_notice = true`, the auto-off of [security.md § 7.6](security.md#76-device-credential-fallback-q7)), `clearLockAutoOffNotice()` (sets `security.lock_auto_off_notice = false` once the shell has shown the notice; the owner table of security.md § 2 names "the shell notice (clear)" as the writer of this key, and no toggle setter covers it), `setBackoff(failures, retryAtElapsedMs)`, `recordPasswordVerified(epochMillis)` (one edit: `security.unlock_failures = 0`, `security.unlock_retry_at = 0` and `security.password_verified_at = epochMillis`, the success-path write of [security.md § 3.6](security.md#36-keyvault-surface); called only by `KeyVault`, DEC-74, DEC-75; there is no setter for the timestamp alone), `setRemembered(kind: EntityKind, id: Long)` (writes that kind's key only) and `forgetRemembered(kind, id)` (removes it only while it still holds `id`, compared inside the edit), so the Individual and Project perspectives and the existence probe never overwrite each other's choice (DEC-28, DEC-99), `clearRemembered(kind)` (removes that kind's key whatever it holds: "All people" / "All projects", DEC-112), `setTheme(theme)` (one edit of `appearance.theme`; written only by the Settings screen, DEC-117), the draft-insert record below, `resetSecurity()` and `onDataReplaced()`. Values are never user text, secrets or URIs.
 
 | Property | DataStore key | Type | Default | Owner of the semantics |
 |---|---|---|---|---|
@@ -430,18 +435,19 @@ interface UiGraph : GateGraph {
 | `rememberedPersonId` | `nav.remembered_person_id` | Long? | null | DEC-28 |
 | `rememberedProjectId` | `nav.remembered_project_id` | Long? | null | DEC-28 |
 | `dataEpoch` | `nav.data_epoch` | Int | 0 | [Data reset](#data-reset) |
+| `theme` | `appearance.theme` | String: `AppTheme.key` (`default`, `ark`, `doro`); absent or unknown → `AppTheme.Default` (`AppTheme.fromKey`) | Default | DEC-117 ([ui.md § 8.19](ui.md#819-theme-dec-117)) |
 
-- `resetSecurity()` sets the seven `security.*` keys to their defaults and clears both remembered ids (Erase and the first-run reset, [security.md § 5.4](security.md#54-forgotten-password-erase-dec-63)). `onDataReplaced()` clears both remembered ids and the draft-insert records and increments `dataEpoch` in one edit.
+- `resetSecurity()` sets the seven `security.*` keys to their defaults and clears both remembered ids (Erase and the first-run reset, [security.md § 5.4](security.md#54-forgotten-password-erase-dec-63)). `onDataReplaced()` clears both remembered ids and the draft-insert records and increments `dataEpoch` in one edit. Both leave `appearance.theme` alone: the theme is a look, neither a security setting nor data (DEC-117).
 - Draft-insert record, used only by `EditorViewModel` to survive a process death that falls between the database commit of a first insert and the saved state of the draft ([data-layer.md § Note save](data-layer.md#note-save), caller rules; lifecycle in [ui.md § 6.8](ui.md#68-saving-as-the-user-experiences-it)). `data class DraftInsert(val noteId: Long, val createdPersons: Map<String, Long>, val createdProjects: Map<String, Long>)` in `model` (`toString()` prints `DraftInsert(noteId=…)`; the map keys are draft-local UUIDs, never names). Members: `suspend fun putDraftInsert(draftKey: String, record: DraftInsert)`, `suspend fun draftInsert(draftKey: String): DraftInsert?`, `suspend fun dropDraftInsert(draftKey: String)`. Storage: one string preference `nav.draft_inserts` that holds at most 8 records (`SettingsStore.MAX_DRAFT_INSERTS`), newest last; `putDraftInsert` removes an existing record of the same `draftKey`, appends the new one as the newest and drops the oldest beyond 8, so records of abandoned drafts cannot accumulate; `dropDraftInsert` removes the key's record and removes the preference when no record is left. It is not a member of `Settings`, `resetSecurity()` leaves it alone, and the store returns only after the DataStore edit has completed, because the caller updates its `SavedStateHandle` after that.
 - Encoding of `nav.draft_inserts` (`settings.DraftInserts`, read and rewritten inside the same DataStore edit as every change): a JSON array built and parsed with `org.json` (part of the Android platform; JVM tests use the `org.json:json` artifact of [testing.md § 1](testing.md#1-test-layers)). Each element is an object `{"key": <draftKey>, "noteId": <Long>, "persons": {<entity key>: <Long>, …}, "projects": {<entity key>: <Long>, …}}`; keys are draft-local UUIDs and values are ids, never user text (DEC-09, DEC-70). Text that does not parse (a `JSONException`: malformed JSON, a missing field, a wrong type) reads as no records instead of failing: losing the records only reopens the small duplicate-insert window that DEC-37 already accepts, while an exception would break every editor until the next data reset. The `JSONException` is swallowed, never logged, rethrown or kept as a `cause` ([security.md § 10](security.md#10-logging-and-leak-hygiene-dec-70)). The next `putDraftInsert` then overwrites the unreadable value.
-- A corrupt preferences file is replaced with defaults (`ReplaceFileCorruptionHandler { emptyPreferences() }`). That fails open for the biometric lock, screenshot protection and the backoff counters; see [Top risks](#top-risks). In `PASSWORD` mode the lock reads as off, so the next cold start asks for the password anyway, and after it E5's `reconcileLock()` removes the now-stale biometric slot (DEC-09). It fails closed for the password reminder: `passwordVerifiedAt` falls back to 0, so once the lock is on again the next unlock asks for the password (DEC-74).
+- A corrupt preferences file is replaced with defaults (`ReplaceFileCorruptionHandler { emptyPreferences() }`). That fails open for the biometric lock, screenshot protection and the backoff counters; see [Top risks](#top-risks). In `PASSWORD` mode the lock reads as off, so the next cold start asks for the password anyway, and after it E5's `reconcileLock()` removes the now-stale biometric slot (DEC-09). It fails closed for the password reminder: `passwordVerifiedAt` falls back to 0, so once the lock is on again the next unlock asks for the password (DEC-74). The theme falls back to Default; on API 31+ one start may still show the earlier theme's splash (DEC-117 (5)).
 
 ### Lifetimes
 
 | Scope | Objects | Rebuilt or reset when |
 |---|---|---|
 | Open database | Room instance, DAOs, open-helper factory, raw key bytes; held only by DatabaseHolder | every open: Opening, and each reopen by DbMaintenance (backup, restore, key change) |
-| Activity | BiometricPrompt inside AppLockController, the result launchers inside ExternalActivities, the window-policy collector | every `MainActivity.onCreate` (`attach`/`bind`); dropped in `onDestroy` |
+| Activity | BiometricPrompt inside AppLockController, the result launchers inside ExternalActivities, the window-policy collector, the theme collector and `composedTheme` (DEC-117; the process-wide `SplashThemeRecord` lives in `AppContainer`) | every `MainActivity.onCreate` (`attach`/`bind`); dropped in `onDestroy` |
 | One slot authorization | the `SlotCipher` of one successful fingerprint prompt (an authorized cipher, no key bytes) | from the prompt callback until its one use: E2 (`unlockWithBiometric`), `KeyVault.verifyBiometric` in AppLockController, `DbMaintenance.createBiometricSlot` (ENCRYPT), `resetPasswordWithBiometric` or `answerBiometric` (DECRYPT); `dispatch` drops an unused one (T35) |
 | NavEntry | one NoteListViewModel per tab, EditorViewModel, SettingsViewModel, picker ViewModels, each with a SavedStateHandle; held in the store of the current data epoch (DEC-58) | the entry is popped, or its data epoch ends |
 | Activity `ViewModelStore` | `ForgotPasswordViewModel` (`ui/gate`) and `RestoreKeyViewModel` (`ui/common`, the maintenance status host's restore fingerprint question, DEC-101), the only ViewModels of a gate screen (DEC-90; [SessionGate](#sessiongate) invariant 2): no repository, no note-derived data, no password property and no `SavedStateHandle` | survives rotation, so the fingerprint reset's prompt and call continue ([ui.md § 8.15](ui.md#815-set-a-new-password-with-the-fingerprint-dec-63)), and so does the restore's `RestoreKey` prompt ([ui.md § 8.12](ui.md#812-maintenance-status-host)); cleared when the activity finishes; lost with the process |
@@ -956,7 +962,7 @@ Dialogs of a restore that has not been confirmed yet (checking, passwords, the f
 
 | Work | Runs on |
 |---|---|
-| Composition, `SessionGate.dispatch`, window flags, launcher calls | main (`Dispatchers.Main.immediate`) |
+| Composition, `SessionGate.dispatch`, window flags and the window background, launcher calls, the posted `setSplashScreenTheme` (one binder call per process and per theme change, DEC-117) | main (`Dispatchers.Main.immediate`) |
 | Room DAO suspend functions and Flows | Room's own executors; never wrapped in `withContext`, never `allowMainThreadQueries` |
 | E1, E2, E3, E4, DatabaseHolder open and close, DbMaintenance SQLCipher connection, file copies, SAF and FileProvider streams, Keystore calls | `dispatchers.io` |
 | PBKDF2 derivation and calibration (DEC-60), heavy list mapping (`NoteListViewModel` maps its rows in `flowOn(dispatchers.default)`, DEC-99) | `dispatchers.default` |
@@ -975,11 +981,14 @@ Dialogs of a restore that has not been confirmed yet (checking, passwords, the f
 
 ### MainActivity startup order
 
-Window flags must be in place before the first app frame (DEC-67). The order below fixes only the sequence; the rules are in [security.md § 7.3, § 8 and § 11](security.md#8-screen-protection-dec-66-dec-67), which is the only description of the start-closed mechanism. The flags start closed in every `onCreate` and are relaxed only when `windowPolicy` (closed until the settings and the key mode are known, so it always emits) says so; the splash is held at launch until the first policy has been applied and the gate has left `Starting` (a recreated activity has no splash, and its window starts closed the same way):
+Window flags must be in place before the first app frame (DEC-67). The order below fixes only the sequence; the rules are in [security.md § 7.3, § 8 and § 11](security.md#8-screen-protection-dec-66-dec-67), which is the only description of the start-closed mechanism. The flags start closed in every `onCreate` and are relaxed only when `windowPolicy` (closed until the settings and the key mode are known, so it always emits) says so; the splash is held at launch until the first policy has been applied, the gate has left `Starting` and, once the stored theme is known, a composition in that theme has been applied (`splashHeld`, DEC-117; a recreated activity has no splash, and its window starts closed the same way):
 
 ```kotlin
 class MainActivity : FragmentActivity() {
     private lateinit var container: AppContainer
+    /** The theme of the last applied composition (DEC-117); main thread only; read by splashHeld and testing.md I-72. */
+    internal var composedTheme: AppTheme? = null
+        private set
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
         DebugTools.configure(this)                              // a test's font scale in debug (testing.md I-35), no-op in release
@@ -987,7 +996,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()                      // before super.onCreate
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()                                      // before setContent (DEC-13)
+        enableEdgeToEdge()                                      // before setContent (DEC-13); every theme follows the night mode (DEC-117)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // closed until the policy is known (DEC-67)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         disableContentCapture()                                 // API 29+, every onCreate (DEC-66, security.md § 8)
@@ -995,12 +1004,22 @@ class MainActivity : FragmentActivity() {
         var policyApplied = false                               // main thread only
         lifecycleScope.launch { container.windowPolicy.collect { p ->
             applyWindowPolicy(p); policyApplied = true } }      // FLAG_SECURE, recents on API 33+, setHideOverlayWindows on API 31+ (security.md § 8)
-        splash.setKeepOnScreenCondition { !policyApplied || container.sessionGate.state.value is GateState.Starting }
+        val settings = container.settingsStore.settings
+        val theme = mutableStateOf(settings.value?.theme)       // known at once on a recreation (DEC-117)
+        val appearance = ActivityAppearance(this)
+        lifecycleScope.launch { settings.filterNotNull().map { it.theme }.distinctUntilChanged().collect { t ->
+            theme.value = t
+            applyAppearance(t, appearance, container.splashThemeRecord) } }   // window background; API 31+ splash per process and change (DEC-117 (5))
+        splash.setKeepOnScreenCondition {
+            splashHeld(policyApplied, container.sessionGate.state.value is GateState.Starting, settings.value?.theme, composedTheme)
+        }
         container.externalActivities.bind(this)                 // every result launcher (DEC-90)
         container.appLockController.attach(this)                // one BiometricPrompt per activity instance (DEC-04)
         setContent {
+            val current = theme.value ?: AppTheme.Default      // Default until the settings are read
+            SideEffect { composedTheme = current }              // after the composition is applied, before its frame's pre-draw
             CompositionLocalProvider(LocalUiGraph provides container) {   // no keyboard-privacy local: always on (DEC-71)
-                DoroTheme { DoroRoot() }
+                DoroTheme(current) { DoroRoot() }
             }
         }
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS   // after setContent (DEC-71)
@@ -1016,6 +1035,8 @@ class MainActivity : FragmentActivity() {
     }
 }
 ```
+
+The theme (DEC-117): `splashHeld(policyApplied, starting, stored, composed)` is true while the policy is not applied, or the gate is `Starting`, or a stored theme is known and differs from the composed one. `SideEffect` runs after the composition is applied and before that frame's pre-draw, so the frame drawn once the condition turns false is composed with the stored theme; core-splashscreen 1.2.0 removes its pre-draw listener once released, so the term never holds a later frame, and while the settings are unread the theme never holds the splash. A theme change recomposes every screen, the gate screens and the dialog windows included, and recreates nothing; a dark-mode switch recreates the activity, whose first frame already uses the other scheme. `applyAppearance` sets the window background for every theme value and, on API 31+, the next start's splash for the first value of the process and for every change (`SplashThemeRecord`; the call is posted to the decor view, out of `onCreate`, because the platform finds the activity by its token; testing.md L-56).
 
 ## Time
 
@@ -1064,7 +1085,7 @@ Rules:
 
 ## Cross-cutting conventions
 
-- UI text, plurals, accessibility semantics, theming and insets: [ui.md](ui.md) (DEC-55, DEC-56).
+- UI text, plurals, accessibility semantics, theming and insets: [ui.md](ui.md) (DEC-55, DEC-56, DEC-117).
 - Logging: only `AppLog` (`core.log`) logs, with ids, counts and exception class names. `toString()` redaction for entities, UI models, key holders (`KeyState`, `KeySlot`, `PreparedKey`, `SlotCipher`), gate states and events, external requests and results, messages and drafts, the R8 log rule and the SQLCipher logger: [security.md § 10](security.md#10-logging-and-leak-hygiene-dec-70) (DEC-70). `GateEvent.PasswordSubmitted.toString()` is `"PasswordSubmitted(<redacted>)"` and `GateEvent.SlotUnlocked.toString()` is `"SlotUnlocked"`.
 - Screens collect state with `collectAsStateWithLifecycle()`; the gate state in DoroRoot is the one exception ([Rendering](#rendering)).
 - API-level pitfalls (compileSdk 37 against minSdk 28):
@@ -1087,6 +1108,7 @@ Budgets apply to the `benchmark` build (release configuration) on the sign-off p
 | Picker options at 10,000 notes | first emission ≤ 100 ms p90 for each co-linked case of P-8 (DEC-111) | instrumented DAO timing test on the fixture (P-8) |
 
 - Sign-off runs on that phone over USB with the exact budgets; each budget is asserted on the median, except the list-query and picker-query budgets, which are asserted on the p90 ([testing.md § 8](testing.md#8-performance-tests)). Emulator or Gradle Managed Device performance runs are optional (DEC-15); where testing.md configures them, they compare against 2 × the budget and never gate a merge or release. The Poco F7 is faster than a low-end phone, so a measurement close to its budget is treated as a finding to investigate, not as a pass with margin. Trace section names never contain user data (DEC-70).
+- The theme adds nothing to P-5: E1 already awaits the first settings value, and the splash waits for the theme's composition only while it lags behind the stored value (DEC-117).
 - Levers already in the design: the preview projection without Paging (DEC-10, DEC-24); the preview stored in its own column before `content` and `content_fold`, written with the content, so a list never reads the note text, and list rows that carry link ids only, with names from one in-memory map per kind (DEC-106, T22, alternated with the previous code in one session: P-1 All p90 71–77 ms in five of six runs against 90–100 ms; P-1 times the DAO's first emission, while the list screen's wait through `NoteRepository.observeRows` has no budget and measured 98–106 ms p90 against 128–131 ms, DEC-106 (c)); `WhileSubscribed(5_000)` keeps a tab's query warm across quick switches, and each tab's StateFlow shows its last list on the first frame (the list's position then follows [ui.md § 3.11](ui.md#311-list-position-when-rows-change); a note just created costs one more read of the list query, DEC-110); search input is debounced before it changes the NoteQuery (value: [ui.md § 3.3](ui.md#33-search-bar)); LazyColumn items are keyed by note id and use immutable row models.
 - The open sequence reads every page once (`quick_check`, [db-lifecycle.md § Open sequence](db-lifecycle.md#open-sequence)); its cost is part of the cold-start budget.
 - No app-specific Baseline Profile in v1: generating one needs a separate module, which DEC-03 excludes. Library profiles still install through profileinstaller.

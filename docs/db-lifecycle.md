@@ -262,7 +262,7 @@ sealed interface StartupDecision {
 | Invalid | Anything, including nothing or plaintext files only | `KeyUnavailable` | Nothing (DEC-86; see the third note) | `StartupKeyFailed(lock)` |
 
    `StartupLoaded(mode, lock)` and `StartupKeyFailed(lock)` abbreviate the events of [architecture.md](architecture.md) § States, events and effects: E1 raises `StartupLoaded(mode, lockEnabled, failures, retryAt, route)`, where `route` is `AppLockController.unlockRoute()` for `PASSWORD` mode (for `FirstRun` and `AdoptPlain` the mode is `PLAIN`), and `StartupKeyFailed(lockEnabled)`.
-7. First-run settings reset: for `FirstRun` only, before E1 raises its event, apply step 4 of the Erase flow ([security.md](security.md) § 5.4: every security setting back to its default, remembered selections cleared) and call `SettingsStore.onDataReplaced()`. On a fresh install, and after "Clear storage", this changes nothing. After an Erase interrupted between deleting the files and resetting the settings, it completes the Erase. `lock` in the event is read after this reset.
+7. First-run settings reset: for `FirstRun` only, before E1 raises its event, apply step 4 of the Erase flow ([security.md](security.md) § 5.4: every security setting back to its default, remembered selections cleared, the theme kept, DEC-117) and call `SettingsStore.onDataReplaced()`. On a fresh install, and after "Clear storage", this changes nothing. After an Erase interrupted between deleting the files and resetting the settings, it completes the Erase. `lock` in the event is read after this reset.
 8. Remember the decision in memory for [Completing startup in Opening](#completing-startup-in-opening) and release the mutex.
 
 Notes:
