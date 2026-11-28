@@ -2347,7 +2347,7 @@ UI tests find nodes by these `Modifier.testTag` values; texts are asserted as li
 
 ```kotlin
 @Composable
-fun DoroTheme(theme: AppTheme = AppTheme.Default, content: @Composable () -> Unit) {   // ui/theme; MainActivity passes the theme
+fun DoroTheme(theme: AppTheme = AppTheme.Default, content: @Composable () -> Unit) {   // ui/theme/DoroTheme.kt, with colorSchemeOf; MainActivity passes the theme
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val dynamic: (() -> ColorScheme)? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
