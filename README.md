@@ -4,7 +4,7 @@
 
 A fully offline Android notepad for analysts and team leads. Each note can be linked to any number of persons and projects, or to none, and the notes are browsed through five perspectives: **All**, **Individual**, **Project**, **Date** and **Orphan**.
 
-> **Status: in daily use.** Version 2.6.0 runs with real notes on the owner's phone (Poco F7, Android 16). Every task in [SPEC.md](SPEC.md) §T is built and tested on that phone, except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
+> **Status: in daily use.** Version 2.6.0 runs with real notes on the owner's phone (Poco F7, Android 16). Every task in [SPEC.md](SPEC.md) §T is built, except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). All built tasks are tested on that phone except the newest, built on 2026-11-28: the phone tests of T32 to T34 (three small fixes, not yet in the app on the phone) run with T23, and T35, a build check, needs the phone only once: the next speed-test run must show that check running first. Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
 
 ## What the app does
 
@@ -73,9 +73,14 @@ The first build downloads Gradle and the libraries, so it needs internet. The ap
                                            # instrumented tests on the phone over USB (without the speed tests and the
                                            # tests that wait for a real finger on the sensor)
 sh dev/claude/phone-cooldown.sh && ./gradlew :app:connectedBenchmarkAndroidTest -PtestBuildType=benchmark -Pandroid.testInstrumentationRunnerArguments.annotation=com.doro.organizer.testing.PerfTest
-                                           # speed tests on the benchmark build, only on a cool phone (DEC-108)
+                                           # speed tests on the benchmark build, only on a cool phone (DEC-108);
+                                           # the benchmark-keeps gate below runs first
 ./gradlew :app:lintRelease
 ./gradlew :app:verificationGates           # manifest permissions, 16 KB pages, release logs, banned dependencies
+./gradlew :app:checkBenchmarkLibraryKeeps -PtestBuildType=benchmark
+                                           # benchmark-keeps gate, in a Gradle run of its own after verificationGates:
+                                           # the speed tests keep no library code the release app drops, beyond the
+                                           # entries of config/benchmark-library-keeps.txt (DEC-103)
 sh config/check-schemas.sh                 # Room schema JSON gate
 ```
 
