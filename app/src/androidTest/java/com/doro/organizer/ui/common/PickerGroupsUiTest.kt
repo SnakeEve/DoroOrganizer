@@ -38,9 +38,12 @@ import org.junit.runner.RunWith
  * § 7.6): the groups of the pickers that link people, and of the editor's delete picker after an entity created in an
  * earlier visit, over the real app and database. Planted: people Anna, Bob, Cid (no notes), Yan and Zed;
  * projects Apollo, Gemini and Zeus (no notes); notes n1 {Apollo, Yan}, n2 {Apollo, Zed}, n3 {Gemini, Bob}. The first
- * group's people sort after the others by name, so the order without groups differs. Positions compare the tops of the
- * row and header nodes; a check that nothing moved first waits until the changed count is on screen. The editor's
- * saves go through [RowsProbe], which holds the next one where a case needs it.
+ * group's people sort after the others by name, so the order without groups differs. In I-62 (a) and I-67 (a) the two
+ * people created in the earlier visit, Dora and Zoe, sort before and after the first group's planted people, whose ids
+ * are lower, so the first group in name order (DEC-32) differs both from id order and from an order that lists Dora
+ * and Zoe first. Positions compare the tops of the row and header nodes; a check that nothing moved first waits until
+ * the changed count is on screen. The editor's saves go through [RowsProbe], which holds the next one where a case
+ * needs it.
  */
 @RunWith(AndroidJUnit4::class)
 class PickerGroupsUiTest : ListComposeTest() {
@@ -267,8 +270,12 @@ class PickerGroupsUiTest : ListComposeTest() {
         openAddPersonOnApollo()
         compose.onNodeWithTag(EditorUi.PICKER_SEARCH).performTextInput("Dora")
         compose.onNodeWithTag(EditorUi.PICKER_CREATE).performClick()
+        ui.awaitText("New")
+        compose.onNodeWithTag(EditorUi.PICKER_SEARCH).performTextInput("Zoe")
+        compose.onNodeWithTag(EditorUi.PICKER_CREATE).performClick()
         editor.button(DONE).performClick()
-        ui.awaitDescription("Remove Dora")
+        ui.awaitDescription(REMOVE_DORA)
+        ui.awaitDescription(REMOVE_ZOE)
         val hold = probe.holdNextSave(afterWrite = false)
 
         compose.onNodeWithText(EditorUi.ADD_PERSON).performClick()
@@ -280,20 +287,24 @@ class PickerGroupsUiTest : ListComposeTest() {
         hold.release()
         ui.awaitText(ADD_PEOPLE)
         val dora = count("SELECT id FROM persons WHERE name = ?", "Dora")
-        ui.awaitTag(pickerRowTag(dora))
-        assertTopDown(header(NOTE_PROJECT), row(dora), row(yan), row(zed), header(OTHER_PEOPLE), row(anna))
+        val zoe = count("SELECT id FROM persons WHERE name = ?", "Zoe")
+        ui.awaitTag(pickerRowTag(zoe))
+        assertTopDown(header(NOTE_PROJECT), row(dora), row(yan), row(zed), row(zoe), header(OTHER_PEOPLE), row(anna))
         compose.onNodeWithTag(pickerRowTag(dora)).assertIsOn()
+        compose.onNodeWithTag(pickerRowTag(zoe)).assertIsOn()
         compose.onNode(row(dora) and hasText("1 note · added", substring = true)).assertExists()
 
         compose.onNodeWithTag(pickerRowTag(dora)).performClick()
         editor.button(DONE).performClick()
         ui.awaitTag(EditorUi.CONTENT)
-        assertTrue(compose.onAllNodesWithContentDescription("Remove Dora").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription(REMOVE_DORA).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription(REMOVE_ZOE).assertExists()
         awaitDetachedWork { leaveEditor() }
 
         val note = count("SELECT MAX(id) FROM notes")
         assertEquals(1L, count("SELECT COUNT(*) FROM note_projects WHERE note_id = ? AND project_id = ?", note, apollo))
-        assertEquals(0L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ?", note))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ? AND person_id = ?", note, zoe))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ?", note))
         assertEquals("Dora stays a person", 1L, count("SELECT COUNT(*) FROM persons WHERE id = ?", dora))
         assertEquals(0L, count("SELECT COUNT(*) FROM note_persons WHERE person_id = ?", dora))
     }
@@ -343,8 +354,12 @@ class PickerGroupsUiTest : ListComposeTest() {
         ui.awaitTag(pickerRowTag(cid))
         compose.onNodeWithTag(EditorUi.PICKER_SEARCH).performTextInput("Dora")
         compose.onNodeWithTag(EditorUi.PICKER_CREATE).performClick()
+        ui.awaitText("New")
+        compose.onNodeWithTag(EditorUi.PICKER_SEARCH).performTextInput("Zoe")
+        compose.onNodeWithTag(EditorUi.PICKER_CREATE).performClick()
         editor.button(DONE).performClick()
         ui.awaitDescription(REMOVE_DORA)
+        ui.awaitDescription(REMOVE_ZOE)
         val hold = probe.holdNextSave(afterWrite = false)
 
         editor.menu(EditorUi.DELETE_PERSON)
@@ -356,22 +371,25 @@ class PickerGroupsUiTest : ListComposeTest() {
         hold.release()
         ui.awaitText(DELETE_PERSON_TITLE)
         val dora = count("SELECT id FROM persons WHERE name = ?", "Dora")
-        ui.awaitTag(pickerRowTag(dora))
-        assertTopDown(header(LINKED), row(dora), row(yan), header(OTHER_PEOPLE), row(anna))
-        compose.onNode(row(dora) and hasText("1 note · added", substring = true)).assertExists()
+        val zoe = count("SELECT id FROM persons WHERE name = ?", "Zoe")
+        ui.awaitTag(pickerRowTag(zoe))
+        assertTopDown(header(LINKED), row(dora), row(yan), row(zoe), header(OTHER_PEOPLE), row(anna))
+        compose.onNode(row(zoe) and hasText("1 note · added", substring = true)).assertExists()
 
-        compose.onNodeWithTag(pickerRowTag(dora)).performClick()
-        ui.awaitText(DELETE_DORA)
-        compose.onNodeWithText(DORA_IMPACT).assertExists()
+        compose.onNodeWithTag(pickerRowTag(zoe)).performClick()
+        ui.awaitText(DELETE_ZOE)
+        compose.onNodeWithText(ZOE_IMPACT).assertExists()
         compose.onNode(hasText(DELETE) and hasClickAction()).performClick()
 
         ui.awaitText(EditorUi.PERSON_DELETED)
-        compose.waitUntil(GateUi.TIMEOUT_MS) { notShown(hasContentDescription(REMOVE_DORA)) }
+        compose.waitUntil(GateUi.TIMEOUT_MS) { notShown(hasContentDescription(REMOVE_ZOE)) }
         compose.onNodeWithContentDescription(REMOVE_YAN).assertExists()
+        compose.onNodeWithContentDescription(REMOVE_DORA).assertExists()
         awaitDetachedWork { leaveEditor() }
-        assertEquals("no person is named Dora", 0L, count("SELECT COUNT(*) FROM persons WHERE name = ?", "Dora"))
+        assertEquals("no person is named Zoe", 0L, count("SELECT COUNT(*) FROM persons WHERE name = ?", "Zoe"))
         assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ? AND person_id = ?", n1, yan))
-        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ?", n1))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ? AND person_id = ?", n1, dora))
+        assertEquals(2L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ?", n1))
         assertEquals(1L, count("SELECT COUNT(*) FROM note_projects WHERE note_id = ? AND project_id = ?", n1, apollo))
         assertEquals(1L, count("SELECT COUNT(*) FROM note_projects WHERE note_id = ?", n1))
     }
@@ -530,12 +548,13 @@ class PickerGroupsUiTest : ListComposeTest() {
         const val DONE = "Done"
         const val REMOVE_NOVA = "Remove Nova"
         const val REMOVE_DORA = "Remove Dora"
+        const val REMOVE_ZOE = "Remove Zoe"
         const val REMOVE_YAN = "Remove Yan"
         const val LINKED = "Linked to this note"
         const val DELETE_PERSON_TITLE = "Delete person"
         const val DELETE_PROJECT_TITLE = "Delete project"
-        const val DELETE_DORA = "Delete person \"Dora\"?"
-        const val DORA_IMPACT = "This person is linked to 1 note. That note keeps other links and stays out of " +
+        const val DELETE_ZOE = "Delete person \"Zoe\"?"
+        const val ZOE_IMPACT = "This person is linked to 1 note. That note keeps other links and stays out of " +
             "Orphans. This cannot be undone."
     }
 }
