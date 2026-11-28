@@ -81,6 +81,8 @@ sh dev/claude/phone-cooldown.sh && ./gradlew :app:connectedBenchmarkAndroidTest 
                                            # benchmark-keeps gate, in a Gradle run of its own after verificationGates:
                                            # the speed tests keep no library code the release app drops, beyond the
                                            # entries of config/benchmark-library-keeps.txt (DEC-103)
+./gradlew :app:compileQaAndroidTestKotlin -PtestBuildType=qa
+                                           # the qa test APK's sources (ReleaseSmokeTest), in a Gradle run of its own
 sh config/check-schemas.sh                 # Room schema JSON gate
 ```
 
