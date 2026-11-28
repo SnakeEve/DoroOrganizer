@@ -6,6 +6,7 @@ import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.result.AppResult
 import com.doro.organizer.data.HolderState
 import com.doro.organizer.data.OpenFailureKind
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.EntityKind
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.settings.Settings
@@ -182,12 +183,16 @@ class ForgotPasswordTest {
         }
     }
 
-    /** `PASSWORD` mode with the lock on, a live biometric slot, some data, a share file and every security setting on. */
+    /**
+     * `PASSWORD` mode with the lock on, a live biometric slot, some data, a share file, every security setting on and
+     * the Ark theme.
+     */
     private suspend fun passwordModeWithSlot() {
         setup.start()
         setup.holder.openDatabase().seed(SeedGenerator(seed = 47, notes = 10).generate())
         setup.changeKey(KeyMode.PASSWORD, new = DATABASE_PASSWORD)
         withSecuritySettings()
+        setup.settings.setTheme(AppTheme.Ark) // a look, not a security setting: Erase keeps it (DEC-117 (1))
         assertEquals(AppResult.Ok(Unit), setup.maintenance.createBiometricSlot(setup.armCipher()))
         File(setup.files.shareDir, "shared.db").writeBytes(byteArrayOf(1)) // a share copy Erase must remove too
     }
@@ -200,7 +205,10 @@ class ForgotPasswordTest {
         setup.settings.setRemembered(EntityKind.Project, 1)
     }
 
-    /** L-24's end state after Erase: no key-state, no generation file, no key, empty temporary dirs, settings reset. */
+    /**
+     * L-24's end state after Erase: no key-state, no generation file, no key, empty temporary dirs, settings reset but
+     * the theme, which is a look and stays (DEC-117 (1)).
+     */
     private suspend fun assertErased() {
         assertFalse(vaults.stateFile.exists())
         assertEquals(emptyMap<Long, Set<File>>(), setup.files.generationsOnDisk())
@@ -211,7 +219,7 @@ class ForgotPasswordTest {
         }
         assertNull(setup.maintenance.keyMode.value)
         val settings = setup.settings.snapshot()
-        assertEquals(Settings(dataEpoch = settings.dataEpoch), settings) // every key at its default
+        assertEquals(Settings(dataEpoch = settings.dataEpoch, theme = AppTheme.Ark), settings) // the rest at default
         assertTrue(settings.dataEpoch > 0)
     }
 

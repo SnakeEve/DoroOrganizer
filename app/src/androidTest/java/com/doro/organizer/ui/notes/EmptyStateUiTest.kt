@@ -156,9 +156,8 @@ class EmptyStateUiTest {
             scene.launch(GateState.Ready)
             ui.awaitShell()
 
-            compose.waitUntil(GateUi.TIMEOUT_MS) {
-                compose.onAllNodes(ListComposeTest.describedWith(LOADING)).fetchSemanticsNodes().isNotEmpty()
-            }
+            val loading = ListComposeTest.describedWith(ListComposeTest.LOADING)
+            compose.waitUntil(GateUi.TIMEOUT_MS) { compose.onAllNodes(loading).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithText(ListComposeTest.NO_DATA).assertCountEquals(0)
             compose.onAllNodesWithTag("note_list").assertCountEquals(0)
         }
@@ -168,8 +167,5 @@ class EmptyStateUiTest {
         const val SEARCH_FIELD = "search_field"
         const val PICKER_SEARCH = "picker_search"
         const val MONTH_GRID = "month_grid"
-
-        /** `a11y_loading`, ui.md § 11.1. */
-        const val LOADING = "Loading"
     }
 }

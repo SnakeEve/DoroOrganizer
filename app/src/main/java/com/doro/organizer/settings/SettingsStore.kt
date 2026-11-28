@@ -1,5 +1,6 @@
 package com.doro.organizer.settings
 
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,9 @@ interface SettingsStore {
      */
     suspend fun clearRemembered(kind: EntityKind)
 
+    /** Stores [theme] under `appearance.theme`; called only by the Settings screen (DEC-117 (1)). */
+    suspend fun setTheme(theme: AppTheme)
+
     /** Stores [record] for [draftKey] as the newest record, keeping at most [MAX_DRAFT_INSERTS]. */
     suspend fun putDraftInsert(draftKey: String, record: DraftInsert)
 
@@ -60,12 +64,15 @@ interface SettingsStore {
 
     suspend fun dropDraftInsert(draftKey: String)
 
-    /** Erase and the first-run reset: the seven security keys to their defaults, both remembered ids cleared. */
+    /**
+     * Erase and the first-run reset: the seven security keys to their defaults, both remembered ids cleared; the theme
+     * stays (DEC-117 (1)).
+     */
     suspend fun resetSecurity()
 
     /**
      * After Restore and Start fresh, in one edit: both remembered ids and every draft-insert record cleared,
-     * `dataEpoch` + 1.
+     * `dataEpoch` + 1; the theme stays (DEC-117 (1)).
      */
     suspend fun onDataReplaced()
 

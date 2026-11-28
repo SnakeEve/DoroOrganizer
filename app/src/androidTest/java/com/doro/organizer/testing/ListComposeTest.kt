@@ -234,6 +234,7 @@ abstract class ListComposeTest : GateComposeTest() {
 
         // Literals copied from ui.md § 11.
         const val NO_DATA = "(No data)"
+        const val LOADING = "Loading"
         const val OVERDUE = "Overdue"
         const val ORPHANED = "Orphaned"
         const val CLEAR_FILTERS = "Clear filters"

@@ -505,7 +505,6 @@ class EntityMenuUiTest : ListPositionComposeTest() {
         const val PERSON_RENAMED = "Person renamed"
         const val PERSON_DELETED = "Person deleted"
         const val PROJECT_DELETED = "Project deleted"
-        const val LOADING = "Loading"
         const val CLOSE_SEARCH = "Close search"
         const val DELETE_ALICE = "Delete person \"Alice\"?"
         const val DELETE_LAST = "Delete person \"Person 30\"?"

@@ -3,10 +3,9 @@ package com.doro.organizer.testing
 import android.content.res.Configuration
 import android.os.Build
 import android.view.KeyEvent
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -34,6 +33,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.doro.organizer.model.AppTheme
+import com.doro.organizer.ui.theme.colorSchemeOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertFalse
@@ -276,18 +277,20 @@ private fun SemanticsNode.describe(): String {
 }
 
 /**
- * The `error` color of `DoroTheme` on this phone, in its current light or dark setting (DEC-56).
- * Default theme only (DEC-117); themed tests take `colorSchemeOf` roles.
+ * The scheme `DoroTheme` shows for [theme] on this phone, in its current light or dark setting, through the production
+ * `colorSchemeOf`: Default with the wallpaper scheme on API 31+ (DEC-56), Ark and Doro with their own (DEC-117).
  */
-fun themeErrorColor(): Color {
+fun themeScheme(theme: AppTheme = AppTheme.Default): ColorScheme {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val dark = night == Configuration.UI_MODE_NIGHT_YES
-    val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
+    val dynamic: (() -> ColorScheme)? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }
+    } else {
+        null
     }
-    return scheme.error
+    return colorSchemeOf(theme, dark, dynamic)
 }
+
+/** The `error` color of `DoroTheme` in the Default theme on this phone (DEC-56, DEC-117). */
+fun themeErrorColor(): Color = themeScheme().error

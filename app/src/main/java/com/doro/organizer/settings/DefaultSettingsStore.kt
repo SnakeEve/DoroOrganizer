@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
 import java.io.File
@@ -26,8 +27,8 @@ import kotlinx.coroutines.flow.stateIn
 /**
  * [SettingsStore] on a Preferences DataStore in a file. [scope] runs the DataStore and the [settings] sharing; it must
  * outlive every caller, and cancelling it releases the file. A corrupt file is replaced with defaults (DEC-09): that
- * turns the biometric lock, screenshot protection and the backoff off and loses the reminder timestamp, an accepted
- * risk (security.md § 12). Every write is one DataStore edit.
+ * turns the biometric lock, screenshot protection and the backoff off, loses the reminder timestamp and resets the theme
+ * to Default, an accepted risk (security.md § 12, DEC-117 (1)). Every write is one DataStore edit.
  */
 class DefaultSettingsStore internal constructor(
     private val dataStore: DataStore<Preferences>,
@@ -73,6 +74,8 @@ class DefaultSettingsStore internal constructor(
     }
 
     override suspend fun clearRemembered(kind: EntityKind) = edit { it.remove(rememberedKey(kind)) }
+
+    override suspend fun setTheme(theme: AppTheme) = edit { it[THEME] = theme.key }
 
     override suspend fun putDraftInsert(draftKey: String, record: DraftInsert) = edit {
         val records = DraftInserts.with(DraftInserts.decode(it[DRAFT_INSERTS]), draftKey, record)
@@ -120,6 +123,7 @@ class DefaultSettingsStore internal constructor(
         rememberedPersonId = this[REMEMBERED_PERSON],
         rememberedProjectId = this[REMEMBERED_PROJECT],
         dataEpoch = this[DATA_EPOCH] ?: 0,
+        theme = AppTheme.fromKey(this[THEME]),
     )
 
     companion object {
@@ -146,6 +150,9 @@ class DefaultSettingsStore internal constructor(
         private val REMEMBERED_PROJECT = longPreferencesKey("nav.remembered_project_id")
         private val DATA_EPOCH = intPreferencesKey("nav.data_epoch")
         private val DRAFT_INSERTS = stringPreferencesKey("nav.draft_inserts")
+
+        /** Neither a security key nor data: `resetSecurity()` and `onDataReplaced()` keep it (DEC-117 (1)). */
+        private val THEME = stringPreferencesKey("appearance.theme")
 
         private val SECURITY_KEYS = listOf(
             SCREENSHOT_PROTECTION,

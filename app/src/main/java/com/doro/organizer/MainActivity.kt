@@ -9,22 +9,33 @@ import android.view.contentcapture.ContentCaptureManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.session.GateState
 import com.doro.organizer.ui.DoroRoot
 import com.doro.organizer.ui.LocalUiGraph
 import com.doro.organizer.ui.theme.DoroTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * The single activity, a [FragmentActivity] because BiometricPrompt 1.1.0 needs one (DEC-04). The window starts
  * closed in every `onCreate` and is relaxed only by the window policy (DEC-67, architecture.md § MainActivity startup
- * order); the splash is held until that policy is applied and the gate has left `Starting`.
+ * order); the splash is held until that policy is applied, the gate has left `Starting` and the composition uses the
+ * stored theme ([splashHeld]). The theme reaches `DoroTheme` only from here, never read by a composable (DEC-117 (4)).
  */
 class MainActivity : FragmentActivity() {
     private lateinit var container: AppContainer
+
+    /** The theme of the last applied composition (DEC-117 (4)); main thread only; read by [splashHeld] and I-72. */
+    internal var composedTheme: AppTheme? = null
+        private set
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -47,12 +58,22 @@ class MainActivity : FragmentActivity() {
                 policyApplied = true
             }
         }
-        splash.setKeepOnScreenCondition { !policyApplied || container.sessionGate.state.value is GateState.Starting }
+        val settings = container.settingsStore.settings
+        val theme = mutableStateOf(settings.value?.theme) // known at once on a recreation
+        lifecycleScope.launch {
+            settings.filterNotNull().map { it.theme }.distinctUntilChanged().collect { theme.value = it }
+        }
+        splash.setKeepOnScreenCondition {
+            val starting = container.sessionGate.state.value is GateState.Starting
+            splashHeld(policyApplied, starting, settings.value?.theme, composedTheme)
+        }
         container.externalActivities.bind(this) // every result launcher (DEC-90)
         container.appLockController.attach(this) // one BiometricPrompt per activity instance (DEC-04)
         setContent {
+            val current = theme.value ?: AppTheme.Default // until the settings are read
+            SideEffect { composedTheme = current } // after the composition is applied, before its frame's pre-draw
             CompositionLocalProvider(LocalUiGraph provides container) { // no keyboard-privacy local: always on (DEC-71)
-                DoroTheme { DoroRoot() }
+                DoroTheme(current) { DoroRoot() }
             }
         }
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS // after setContent (DEC-71)

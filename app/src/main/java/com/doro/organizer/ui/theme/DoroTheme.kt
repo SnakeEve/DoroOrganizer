@@ -14,9 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.doro.organizer.model.AppTheme
 
-/** Follows the system light/dark setting, dynamic color on API 31+, M3 baseline schemes below (DEC-56). */
+/**
+ * The Material 3 theme of [theme] (DEC-117): light or dark as the system is; Default with dynamic color on API 31+ and
+ * the M3 baseline schemes below (DEC-56), Ark and Doro with their own schemes. Only `MainActivity` passes the stored
+ * theme (architecture.md § Layering rule 1).
+ */
 @Composable
-fun DoroTheme(content: @Composable () -> Unit) {
+fun DoroTheme(theme: AppTheme = AppTheme.Default, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     // Built inside the SDK check, not in colorSchemeOf, so lint's NewApi sees the guard of the API 31 calls.
@@ -25,7 +29,7 @@ fun DoroTheme(content: @Composable () -> Unit) {
     } else {
         null
     }
-    val colors = colorSchemeOf(AppTheme.Default, dark, dynamic)
+    val colors = colorSchemeOf(theme, dark, dynamic)
     MaterialTheme(colorScheme = colors, typography = Typography(), shapes = Shapes(), content = content)
 }
 

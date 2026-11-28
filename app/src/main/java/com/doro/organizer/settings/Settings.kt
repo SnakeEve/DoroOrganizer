@@ -1,5 +1,7 @@
 package com.doro.organizer.settings
 
+import com.doro.organizer.model.AppTheme
+
 /**
  * The non-secret settings (architecture.md § SettingsStore, security.md § 2); each default is the first-run value.
  * No member is user text, a secret or a URI (DEC-09).
@@ -22,4 +24,9 @@ data class Settings(
     val rememberedProjectId: Long? = null,
     /** Incremented by every data reset; navigation compares it with its tab keys (architecture.md § Data reset). */
     val dataEpoch: Int = 0,
+    /**
+     * The color theme (DEC-117 (1)); kept by resetSecurity() and onDataReplaced(), Default after a corrupt file
+     * (DEC-09); written only by the Settings screen.
+     */
+    val theme: AppTheme = AppTheme.Default,
 )

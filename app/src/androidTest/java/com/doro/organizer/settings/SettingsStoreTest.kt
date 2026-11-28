@@ -2,8 +2,11 @@ package com.doro.organizer.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
 import java.io.File
@@ -70,6 +73,7 @@ class SettingsStoreTest {
         store.setBackoff(failures = 6, retryAtElapsedMs = 90_000)
         store.setRemembered(EntityKind.Person, 5)
         store.setRemembered(EntityKind.Project, 6)
+        store.setTheme(AppTheme.Ark)
 
         val expected = Settings(
             screenshotProtection = true,
@@ -80,6 +84,7 @@ class SettingsStoreTest {
             passwordVerifiedAt = 1_700_000_000_000,
             rememberedPersonId = 5,
             rememberedProjectId = 6,
+            theme = AppTheme.Ark,
         )
         assertEquals(expected, store.snapshot())
         assertEquals(expected, withTimeout(10.seconds) { store.settings.first { it == expected } })
@@ -223,11 +228,61 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun setTheme_isOneEdit_andANewStoreOnTheSameFileReadsIt() = runBlocking {
+        val file = defaultFile()
+        for (theme in listOf(AppTheme.Ark, AppTheme.Doro, AppTheme.Default)) {
+            val scope = newScope()
+            val dataStore = CountingDataStore(DefaultSettingsStore.dataStoreOn(file, scope))
+            val store = DefaultSettingsStore(dataStore, scope)
+            val editsBefore = dataStore.edits.get()
+
+            store.setTheme(theme)
+
+            assertEquals("setTheme($theme) is one edit", 1, dataStore.edits.get() - editsBefore)
+            assertEquals(Settings(theme = theme), store.snapshot())
+            closeAll()
+            assertEquals("a new store on the same file", theme, store(file).snapshot().theme)
+            closeAll()
+        }
+    }
+
+    @Test
+    fun theme_aStoredValueTheAppDoesNotKnow_readsAsDefault() = runBlocking {
+        for (unknown in listOf("purple", "Ark", "DORO", "")) {
+            val scope = newScope()
+            val dataStore = DefaultSettingsStore.dataStoreOn(defaultFile(), scope)
+            dataStore.edit { it[stringPreferencesKey("appearance.theme")] = unknown }
+
+            val store = DefaultSettingsStore(dataStore, scope)
+
+            assertEquals("\"$unknown\" under appearance.theme", AppTheme.Default, store.snapshot().theme)
+            assertEquals(AppTheme.Default, withTimeout(10.seconds) { store.settings.filterNotNull().first() }.theme)
+            closeAll()
+        }
+    }
+
+    @Test
+    fun theme_isKeptByResetSecurityAndOnDataReplaced() = runBlocking {
+        val store = store()
+        store.setTheme(AppTheme.Doro)
+        store.setBiometricLock(true)
+        store.setRemembered(EntityKind.Person, 5)
+
+        store.resetSecurity()
+        assertEquals("Erase and the first-run reset keep it", Settings(theme = AppTheme.Doro), store.snapshot())
+
+        store.onDataReplaced()
+        val replaced = Settings(dataEpoch = 1, theme = AppTheme.Doro)
+        assertEquals("Restore and Start fresh keep it", replaced, store.snapshot())
+    }
+
+    @Test
     fun corruptFile_readsAsDefaults_lockOffAndReminderLost() = runBlocking {
         val file = File(directory, "settings.preferences_pb")
         val first = store(file)
         first.setBiometricLock(true)
         first.recordPasswordVerified(1_700_000_000_000)
+        first.setTheme(AppTheme.Doro) // the theme too reads Default (DEC-09, DEC-117 (1))
         closeAll()
         file.writeBytes(byteArrayOf(0x7F, 0x00, 0x13, 0x37, 0x55))
 
@@ -275,6 +330,7 @@ class SettingsStoreTest {
             rememberedPersonId = null,
             rememberedProjectId = null,
             dataEpoch = 0,
+            theme = AppTheme.Default,
         )
     }
 }
