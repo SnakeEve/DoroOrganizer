@@ -14,7 +14,9 @@ export const meta = {
 //
 // Recommended use: ONE task per run, so the main session checks each commit (and any stop rule) before it starts the next.
 // Before any run, the main session makes the checks of HANDOFF section 3 ("Before any run"): nothing uncommitted but the
-// protected paths, SPEC.md committed with the task's row, and no red.applied marker under build/chain.
+// protected paths (and, for a verifyOnly run, that task's own work), SPEC.md committed with the task's row, no red.applied
+// marker under build/chain, and no other session that stages, commits or edits SPEC.md while the run is in progress or waits
+// for its resume (the verifier refuses to flip the status cell while SPEC.md holds another change).
 //
 // args (pass real JSON values, not strings):
 //   root            Required. Absolute repo path with forward slashes and no trailing slash, e.g. 'C:/claude/DoroOrganizer',
@@ -43,8 +45,9 @@ export const meta = {
 //   stopRules       Optional, e.g. { T32: 'the platform cannot do X' }, not for a verifyOnly task. The implementer checks the
 //                   condition before it changes anything; when it holds (or cannot be checked), the implementer changes
 //                   nothing, and the run stops, commits nothing and reports stop_rule_triggered.
-//   protectedPaths  Optional, default []. Repo-relative files or folders, without wildcards, that no agent edits, stages or
-//                   commits (for example a doc another session is editing); every prompt names them. Only a docs-checker
+//   protectedPaths  Optional, default []. Repo-relative files or folders, without wildcards (one trailing '/' is dropped), that
+//                   no agent edits, stages or commits (for example a doc another session is editing); every prompt names them,
+//                   and the verifier's staged-file check, git add and git reset match them ignoring case. Only a docs-checker
 //                   failure they cause is waived. Never SPEC.md (the verifier flips its status cell: start the run with SPEC.md
 //                   committed), code or build files (app/, build-logic/, config/, gradle/, the root Gradle files) or build/.
 //   verifyOnly      Optional task ids, each also in tasks, whose work from an earlier run is in the working tree: only a fresh
@@ -66,7 +69,8 @@ const TASKS = A.tasks || []
 const PHONE = A.phone === true ? 'attended' : (A.phone || false)
 const RUN_TAG = A.runTag
 const STOP_RULES = A.stopRules || {}
-const PROTECTED = A.protectedPaths || []
+// One trailing '/' of a protected folder ("docs/images/") is dropped: git excludes the folder with everything in it either way.
+const PROTECTED = Array.isArray(A.protectedPaths) ? A.protectedPaths.map(x => typeof x === 'string' ? x.replace(/\/$/, '') : x) : (A.protectedPaths || [])
 const VERIFY_ONLY = A.verifyOnly || []
 const PRIOR = A.prior || {}
 const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key)   // a task id such as "constructor" must not read Object.prototype
@@ -90,7 +94,8 @@ function argProblems() {
   // widens it ("." alone excludes everything from the commit).
   const isRepoPath = x => !/["\\:$`*?[\]\n\r]/.test(x) && x.split('/').every(s => s !== '' && s !== '.' && s !== '..')
   // The verifier commits the task's code and flips SPEC.md's status cell, and agents write their evidence under build/:
-  // excluding any of them would drop the task's work from its commit (git matches case-sensitively, NTFS does not).
+  // excluding any of them would drop the task's work from its commit. The first segment is compared ignoring case, as NTFS
+  // and the icase excludes of STAGE_EXCLUDES match it.
   const UNPROTECTABLE = ['spec.md', 'app', 'build-logic', 'config', 'gradle', 'build', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat']
   if (!(isTextList(PROTECTED) && PROTECTED.every(isRepoPath))) {
     p.push('protectedPaths must be an array of repo-relative paths with forward slashes and no wildcards, e.g. ["docs/future-features.md"]')
@@ -106,7 +111,9 @@ if (BAD_ARGS.length) throw new Error('doro-build-tasks: bad args: ' + BAD_ARGS.j
 const EVID = ROOT + '/build/chain/' + RUN_TAG   // this run's evidence, one folder per task; build/ is git-ignored
 const REVERIFY_NOTE = 'Implementation, review and fixes for this task were done in an earlier run and are in the working tree; the lead has since addressed the earlier refusal. Re-verify everything from scratch.'
 const CHECKER = 'node "' + ROOT + '/dev/claude/check-docs.js" "' + ROOT + '" (must end with ALL CHECKS PASSED)'
-const STAGE_EXCLUDES = ['docs'].concat(PROTECTED).map(p => '":(exclude)' + p + '"').join(' ')
+// icase: git matches pathspecs by case even with core.ignorecase=true, while an agent on NTFS takes a miscased protected path
+// ("readme.md") for the real file, so a case-sensitive exclude would let step 7c stage and commit README.md.
+const STAGE_EXCLUDES = ['docs'].concat(PROTECTED).map(p => '":(exclude,icase)' + p + '"').join(' ')
 
 const PHONE_TEXT = !PHONE
   ? 'NO PHONE (phone: false): never use adb, and never run a Gradle task that reaches a device (any install*, uninstall*, connected* or device* task): the phone may be on USB anyway, with the owner\'s release app and its real notes (DEC-15). Instrumented tests must compile (:app:assembleDebugAndroidTest) and will run on the owner\'s phone later: list the device tests your stage would have run in phone_tests_not_run, each with the reason "no phone".'
@@ -140,7 +147,7 @@ const ENV = [
   'DOCS AHEAD OF CODE: the docs may already describe tasks whose SPEC.md rows are still open (T28 to T31 were recorded together before T28 was built). Build only what the SPEC.md row of this task names. A part of a cited section that a later open row owns (for T28 to T31: DEC-111 belongs to T29, DEC-112 and DEC-110 (4) to T30, DEC-113 to T31) is neither built before its task, nor reported missing, nor recorded as a departure: it stays in the docs as written.',
 ].filter(Boolean).join('\n')
 
-const VERIFY_CMDS = 'Standard verification (all must pass): ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:verificationGates, plus sh config/check-schemas.sh, plus every check the task itself introduces.'
+const VERIFY_CMDS = 'Standard verification (all must pass): ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:verificationGates, plus ./gradlew :app:checkBenchmarkLibraryKeeps -PtestBuildType=benchmark in a Gradle invocation of its own (the benchmark-keeps gate, DEC-103 (6): that task exists only with this property, testing.md section 9), plus sh config/check-schemas.sh, plus every check the task itself introduces.'
 
 const RECORD_RULES = `HOW TO RECORD A DEPARTURE (docs must describe the code that ships):
 - Amend the section that owns the topic (CLAUDE.md doc table: architecture, data-layer, ui, security, db-lifecycle, testing). If it changes a rule, a component name or a signature that decisions.md states, amend that DEC row or the component table in docs/decisions.md in place, in its existing table style; a genuinely new rule takes the next free DEC number of its block. Never renumber, never open owner questions.
@@ -384,7 +391,9 @@ function verifyPrompt(t, stage, majors, history, tests, red, owed) {
   const reverify = stage === 'reverify'
   const dir = EVID + '/' + t
   const missing = history.reviews_missing || []
-  const guard = 'git diff --cached --name-only must list nothing under docs/' + (PROTECTED.length ? ' and no protected path' : '')
+  // A pathspec command, not a rule to compare names by eye: icase finds a staged README.md under a protected "readme.md",
+  // which step 7c's icase exclude no longer stages but which a plain commit would take along (see STAGE_EXCLUDES).
+  const guard = 'git diff --cached --name-only -- ' + ['docs'].concat(PROTECTED).map(p => '":(icase)' + p + '"').join(' ') + ' must print nothing'
   const set = reverify
     ? 'derive it from the diff: the instrumented tests the task adds or changes, plus existing ones that cover the production code it changes'
     : (tests.length ? tests.join(', ') : '(none listed)') + ', plus any instrumented test the diff adds or changes that this list misses'
@@ -400,7 +409,7 @@ ${ENV}
    ${reverify ? `No report of this run describes it: read "${dir}/red_evidence.json" and the files beside it (the run that built ${t} used this runTag).` : `Latest red evidence reported: ${JSON.stringify(red)}. Device red runs still owed: ${owed.length ? owed.join('; ') : 'none'}.`}
 6. Confirm each critical or major finding below is really fixed in the code (or was rightly rejected, with the doc record where the rejection says the docs were wrong); list any that are not in unfixed_major_findings.${missing.length ? ` No review came from the ${missing.join(', ')} lens (its reviewer failed): look at that lens's area yourself as well.` : ''}
 7. If and only if everything passes and unfixed_major_findings is empty, commit, in this order:
-   a. Before you change anything, two checks. ${guard}: such a file was staged by another session, and a commit would take it along. And git status --porcelain -- SPEC.md must print nothing: every stage commits its own SPEC.md edits by name, so a change there is another session's work in progress, which a commit of the status cell would take along (the one exception: a cut earlier attempt of this step left only the status cell of row ${t} at x, as git diff HEAD -- SPEC.md shows; then go on). If either check fails, set passed false, give that as the reason in failures, and change nothing (no SPEC.md flip, no staging, no commit).
+   a. Before you change anything, two checks. ${guard}: such a file was staged by another session, and a commit would take it along. And git status --porcelain -- SPEC.md must print nothing: every stage commits its own SPEC.md edits by name, so a change there is another session's work in progress, or a record edit of this task that a failed recorder or code fixer left uncommitted (the history below shows which), which a commit of the status cell would take along (the one exception: a cut earlier attempt of this step left only the status cell of row ${t} at x, as git diff HEAD -- SPEC.md shows; then go on). If either check fails: when a cut earlier attempt of this step left row ${t}'s status cell at x, first set that cell back and unstage what it staged (git reset -q -- . ${STAGE_EXCLUDES}, which changes only the index, never a file); then set passed false, give that as the reason in failures, and change nothing else (no SPEC.md flip, no staging, no commit). For SPEC.md, the reason says whether the change is another session's or a record edit of this task left uncommitted.
    b. Change the status cell of the SPEC.md §T row ${t} from . (or ~) to x and change nothing else in SPEC.md.
    c. Stage everything except docs/${PROTECTED.length ? ' and the protected paths' : ''} (git add -A -- . ${STAGE_EXCLUDES}), and give each shell script that ${t} adds or changes its executable bit (git add --chmod=+x <file>; NTFS does not record it), never one under docs/${PROTECTED.length ? ' or a protected path' : ''}.
    d. Right before committing, check again: ${guard}, and git diff --cached -- SPEC.md changes only the status cell of row ${t}. If either check fails, set the SPEC.md cell back, unstage what c staged (git reset -q -- . ${STAGE_EXCLUDES}: it changes only the index, never a file, so that no unverified status cell or task file stays staged for another session's commit), set passed false, give that as the reason in failures together with what is still staged (git diff --cached --name-only), and do not commit.
@@ -414,17 +423,20 @@ ${JSON.stringify({ majors, history }, null, 1)}
 Return the structured report.`
 }
 
-function repairPrompt(t, ver, tests, red) {
+function repairPrompt(t, ver, tests, red, history) {
   return `ROLE: repairer for SPEC.md task ${t} for Doro Organizer. The final verifier refused to commit the uncommitted work in ${ROOT}. Resolve every reason it gave, without lowering the bar.
 
 ${ENV}
 
-For each failure: a code defect or unfixed finding → fix the code; a departure that is sound but unrecorded → record it (${RECORD_RULES}); a departure that is unsound → fix the code; a failing command or device test → find the root cause and fix it (never weaken a test, a gate or a lint rule to pass); missing, stale or inconsistent red evidence → redo the red run (RED EVIDENCE below); another session's work in the way (SPEC.md or doc changes that no stage of this task made, a file another session staged${PROTECTED.length ? ', a protected path' : ''}, a red.applied marker that INTERRUPTED RED RUN could not handle) → leave it exactly as it is and list it under rejected: only the main session resolves it. Then run the full verification until green. ${VERIFY_CMDS} Do NOT commit code and do NOT touch the SPEC.md status cell.
+For each failure: a code defect or unfixed finding → fix the code; a departure that is sound but unrecorded → record it (${RECORD_RULES}); a departure that is unsound → fix the code; a failing command or device test → find the root cause and fix it (never weaken a test, a gate or a lint rule to pass); missing, stale or inconsistent red evidence → redo the red run (RED EVIDENCE below); an uncommitted SPEC.md or doc edit that records ${t}'s own departures or scope moves (the HISTORY below shows what the recorder recorded and its commit, what the code fixer applied or rejected, and which of them failed; one that failed may have left its record edits uncommitted) → it is this task's: commit it by name as HOW TO RECORD says; another session's work in the way (SPEC.md or doc changes that record nothing of ${t}, a file another session staged${PROTECTED.length ? ', a protected path' : ''}, a red.applied marker that INTERRUPTED RED RUN could not handle) → leave it exactly as it is and list it under rejected: only the main session resolves it. Then run the full verification until green. ${VERIFY_CMDS} Do NOT commit code and do NOT touch the SPEC.md status cell.
 
 ${afterChange(t, 'repair', tests, red)}
 
 VERIFIER REPORT:
 ${JSON.stringify(ver, null, 1)}
+
+HISTORY OF THIS TASK'S FIX STAGES (what the fixer, the recorder and the code fixer reported, or that one of them failed):
+${JSON.stringify(history, null, 1)}
 
 Return the structured report.`
 }
@@ -563,7 +575,7 @@ for (const t of TASKS) {
   if (ver && !ver.passed) {
     firstVer = ver
     log(t + ': verifier refused (' + ver.failures.length + ' reason(s)); one repair round')
-    repair = await agent(repairPrompt(t, ver, deviceTests, red), { label: 'repair:' + t, phase: 'Verify', schema: FIX_SCHEMA, effort: 'high' })
+    repair = await agent(repairPrompt(t, ver, deviceTests, red, history), { label: 'repair:' + t, phase: 'Verify', schema: FIX_SCHEMA, effort: 'high' })
     if (repair) {
       deviceTests = deviceSet([impl, fix, codeFix, repair])
       redStage = latestRedStage([repair, codeFix, fix, impl])
