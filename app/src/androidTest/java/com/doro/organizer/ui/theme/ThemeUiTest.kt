@@ -2,6 +2,10 @@ package com.doro.organizer.ui.theme
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.doro.organizer.MainActivity
+import com.doro.organizer.R
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.session.GateState
@@ -29,16 +34,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.runners.Enclosed
 import org.junit.runner.RunWith
 
 /**
- * testing.md I-72 (a)–(c), the theme on screen (DEC-117 (4)): the first frame drawn after the splash is composed in
- * the stored theme, the gate screens show it, and a change reaches the list on the same activity without a re-query.
- * (d) is `WindowSecurityTest$SettingsNeverRead`, unchanged: unread settings never hold the splash.
+ * testing.md I-72 (a)–(c), (e), the theme on screen (DEC-117 (4), (5)): the first frame drawn after the splash is
+ * composed in the stored theme, the gate screens show it, and a change reaches the list and the window background on
+ * the same activity without a re-query. (d) is `WindowSecurityTest$SettingsNeverRead`, unchanged: unread settings
+ * never hold the splash.
  */
 @RunWith(Enclosed::class)
 class ThemeUiTest {
@@ -79,8 +85,11 @@ class ThemeUiTest {
         }
 
         /**
-         * I-72 (c). [rows] is the oracle of "no re-query": the loading area shows its indicator only after 500 ms
-         * (`DelayedProgress`), longer than a reload of an empty list lasts, so the `Loading` check is a second guard.
+         * I-72 (c), then (e): the window background follows the change. [rows] is the oracle of "no re-query": the
+         * loading area shows its indicator only after 500 ms (`DelayedProgress`), longer than a reload of an empty list
+         * lasts, so the `Loading` check is a second guard. (c)'s pixel oracle needs a visible change, (e) does not: when
+         * this wallpaper's Default background is Doro's, the change is awaited through `composedTheme` instead, (e) still
+         * runs, and the Assume at the end reports (c) as skipped.
          */
         @Test
         fun aThemeChange_reachesTheListAtOnce_onTheSameActivity_withoutALoadingState() {
@@ -90,9 +99,9 @@ class ThemeUiTest {
             val created = checkNotNull(probe.activity) { "onActivityCreated was not seen for MainActivity" }
             val default = themeScheme().background
             val doro = themeScheme(AppTheme.Doro).background
-            assumeFalse("this wallpaper's Default background is Doro's", default.near(doro))
+            val visible = !default.near(doro)
             assertEquals(AppTheme.Default, composedTheme())
-            assertColor("the list's background in Default", default, compose.backgroundPixel())
+            if (visible) assertColor("the list's background in Default", default, compose.backgroundPixel())
             val queries = rows.collections
             val active = rows.active()
             assertTrue("the list is not collecting its rows", active.isNotEmpty())
@@ -100,10 +109,10 @@ class ThemeUiTest {
             runBlocking { scene.settings.setTheme(AppTheme.Doro) }
             var loadingSeen = false
             var contentLost = false
-            compose.waitUntil("the list's background is Doro's", GateUi.TIMEOUT_MS) {
+            compose.waitUntil("the list is composed in Doro", GateUi.TIMEOUT_MS) {
                 loadingSeen = loadingSeen || compose.onAllNodes(isLoading).fetchSemanticsNodes().isNotEmpty()
                 contentLost = contentLost || compose.onAllNodesWithText(NO_DATA).fetchSemanticsNodes().isEmpty()
-                compose.backgroundPixel().near(doro)
+                if (visible) compose.backgroundPixel().near(doro) else composedTheme() == AppTheme.Doro
             }
             compose.waitForIdle()
 
@@ -115,6 +124,14 @@ class ThemeUiTest {
             assertEquals("the list kept its content", 1, compose.onAllNodesWithText(NO_DATA).fetchSemanticsNodes().size)
             assertEquals("MainActivity creations", 1, probe.createdCount)
             scene.onActivity { assertSame("the theme changed on another activity instance", created, it) }
+
+            scene.onActivity { activity ->
+                val background = windowBackground(activity.window.decorView.background)
+                assertTrue("the window background is a ${background.javaClass.name}", background is ColorDrawable)
+                val color = (background as ColorDrawable).color
+                assertEquals("the window background", hex(activity.getColor(R.color.doro_background)), hex(color))
+            }
+            assumeTrue("this wallpaper's Default background is Doro's: (c)'s pixel change is invisible", visible)
         }
 
         private fun composedTheme(): AppTheme? {
@@ -153,6 +170,19 @@ private fun ComposeTestRule.backgroundPixel(): Color {
     val pixels = onRoot().captureToImage().toPixelMap()
     return pixels[pixels.width - 2, pixels.height / 2]
 }
+
+/**
+ * The window's own drawable under what `DecorView` wraps it in: an `InsetDrawable` for background insets and a
+ * `LayerDrawable` with a blur below it (the window's drawable is the top layer).
+ */
+private fun windowBackground(drawable: Drawable?): Drawable = when (drawable) {
+    null -> error("the decor view has no background")
+    is InsetDrawable -> windowBackground(drawable.drawable)
+    is LayerDrawable -> windowBackground(drawable.getDrawable(drawable.numberOfLayers - 1))
+    else -> drawable
+}
+
+private fun hex(argb: Int) = "#%08X".format(argb)
 
 /** Equal within 1 of 255 per channel, the rounding of a captured pixel. */
 private fun Color.near(other: Color): Boolean = listOf(red to other.red, green to other.green, blue to other.blue)

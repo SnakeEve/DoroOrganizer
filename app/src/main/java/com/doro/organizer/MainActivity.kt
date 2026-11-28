@@ -60,8 +60,12 @@ class MainActivity : FragmentActivity() {
         }
         val settings = container.settingsStore.settings
         val theme = mutableStateOf(settings.value?.theme) // known at once on a recreation
+        val appearance = ActivityAppearance(this)
         lifecycleScope.launch {
-            settings.filterNotNull().map { it.theme }.distinctUntilChanged().collect { theme.value = it }
+            settings.filterNotNull().map { it.theme }.distinctUntilChanged().collect {
+                theme.value = it
+                applyAppearance(it, appearance, container.splashThemeRecord) // window background, API 31+ splash
+            }
         }
         splash.setKeepOnScreenCondition {
             val starting = container.sessionGate.state.value is GateState.Starting

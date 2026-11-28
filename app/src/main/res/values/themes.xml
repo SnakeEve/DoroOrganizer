@@ -11,4 +11,17 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/Theme.Doro</item>
     </style>
+
+    <!-- The splash of the themes Ark and Doro on API 31+ (DEC-117 (5), ui.md § 13.6), never in the manifest:
+         applyAppearance passes one to SplashScreen.setSplashScreenTheme. The platform persists the style by name and
+         resolves it at later starts, so these two names never change (testing.md L-57). -->
+    <style name="Theme.Doro.Starting.Ark" parent="Theme.Doro.Starting">
+        <item name="windowSplashScreenBackground">@color/ark_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_ark</item>
+    </style>
+
+    <style name="Theme.Doro.Starting.Doro" parent="Theme.Doro.Starting">
+        <item name="windowSplashScreenBackground">@color/doro_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_doro</item>
+    </style>
 </resources>

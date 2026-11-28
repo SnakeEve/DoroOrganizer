@@ -4,4 +4,10 @@
     <color name="window_background">#FEF7FF</color>
     <!-- Adaptive launcher icon background: the same baseline light background. -->
     <color name="ic_launcher_background">#FEF7FF</color>
+    <!-- Window and splash of the themes Ark and Doro (DEC-117 (5)): ArkLight's and DoroLight's background and primary,
+         pinned against the schemes by testing.md I-74. -->
+    <color name="ark_background">#F7F9FE</color>
+    <color name="ark_primary">#006495</color>
+    <color name="doro_background">#FFF8F8</color>
+    <color name="doro_primary">#96416B</color>
 </resources>

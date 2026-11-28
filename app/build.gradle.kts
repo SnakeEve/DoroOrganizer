@@ -143,8 +143,9 @@ android {
         animationsDisabled = true
         unitTests.all {
             it.systemProperty("doro.srcRoot", file("src").absolutePath)
-            // ArchitectureTest (I-41), MigrationCoverageTest, SchemaJsonTest (I-47, I-48) and PerfOutputTest read these
-            // files, not classes: declared as inputs, a change that alters no bytecode still reruns them.
+            // ArchitectureTest (I-41), MigrationCoverageTest, SchemaJsonTest (I-47, I-48), PerfOutputTest and
+            // ThemeResourcesTest (I-74: the res XML and the manifest) read these files, not classes: declared as inputs,
+            // a change that alters no bytecode still reruns them.
             it.inputs.files(fileTree("src") { include("main/**", "debug/**", "release/**", "androidTest*/**") })
                 .withPathSensitivity(PathSensitivity.RELATIVE)
                 .withPropertyName("doroScannedSources")

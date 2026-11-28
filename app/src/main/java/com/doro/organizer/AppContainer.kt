@@ -136,6 +136,9 @@ open class AppContainer(protected val app: Application) : UiGraph {
             .stateIn(applicationScope, SharingStarted.Eagerly, WindowPolicy.Closed)
     }
 
+    /** The theme whose splash style this process last set; outlives every activity (DEC-117 (5)). */
+    open val splashThemeRecord: SplashThemeRecord by lazy { SplashThemeRecord() }
+
     /** Connects the process-wide observers; called once, on the main thread, right after the container is built. */
     fun installProcessObservers() {
         // A test's FakeAppTime is moved by the test itself, so only the production clock is connected.

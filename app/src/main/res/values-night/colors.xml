@@ -2,4 +2,9 @@
 <resources>
     <!-- Window behind the first frame: background of the M3 baseline dark scheme (ui.md § 13.6). -->
     <color name="window_background">#141218</color>
+    <!-- ArkDark's and DoroDark's background and primary (DEC-117 (5), testing.md I-74). -->
+    <color name="ark_background">#0D131F</color>
+    <color name="ark_primary">#47D6FD</color>
+    <color name="doro_background">#191114</color>
+    <color name="doro_primary">#FEB1D1</color>
 </resources>

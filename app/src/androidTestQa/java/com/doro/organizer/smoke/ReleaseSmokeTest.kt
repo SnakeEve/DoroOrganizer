@@ -1,5 +1,7 @@
 package com.doro.organizer.smoke
 
+import android.annotation.SuppressLint
+import android.os.Build
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -12,19 +14,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.doro.organizer.MainActivity
 import com.doro.organizer.testing.ReleaseSmoke
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * The `release-smoke` job (testing.md § 9, DEC-13) on the R8-minified `qa` build: what R8 can break in a release, seen
- * from outside. Black-box: only `MainActivity`, the test tags of ui.md § 12.8 and literals copied from ui.md § 11,
- * because R8 renames every other app class. Each test starts from cleared data (the Orchestrator's `pm clear`), so its
- * first launch is a cold start that loads SQLCipher's JNI library and creates the database through Room. The class
- * lives in the `qa` test source set: the debug and benchmark runs start no app container without a test rule.
+ * from outside. Black-box: only `MainActivity`, the test tags of ui.md § 12.8, literals copied from ui.md § 11 and
+ * resource names, because R8 renames every other app class; no `R` field, so the `qa` keep rules stay the same. Each
+ * test starts from cleared data (the Orchestrator's `pm clear`), so its first launch is a cold start that loads
+ * SQLCipher's JNI library and creates the database through Room. The class lives in the `qa` test source set: the
+ * debug and benchmark runs start no app container without a test rule.
  */
 @ReleaseSmoke
 @RunWith(AndroidJUnit4::class)
@@ -70,6 +76,38 @@ class ReleaseSmokeTest {
         checkNotNull(scenario).close()
         launch()
         awaitListWith(NOTE)
+    }
+
+    /**
+     * L-57 (DEC-117 (5)): `setSplashScreenTheme` persists the style by name and the system looks that name up at later
+     * starts, so the release configuration must keep both names, and on API 31+ each style still has its background.
+     */
+    @Test
+    fun theSplashStyles_resolveByName_toTheirBackground() {
+        assertSplashStyle("Theme.Doro.Starting.Ark", background = "ark_background")
+        assertSplashStyle("Theme.Doro.Starting.Doro", background = "doro_background")
+    }
+
+    @SuppressLint("DiscouragedApi") // the lookup by name is what this test checks
+    private fun assertSplashStyle(style: String, background: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val resources = context.resources
+        val name = "${context.packageName}:style/$style"
+        val id = resources.getIdentifier(name, null, null)
+        assertNotEquals("$name has no id", 0, id)
+        assertEquals(name, resources.getResourceName(id))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val color = resources.getIdentifier(background, "color", context.packageName)
+            assertNotEquals("$background has no id", 0, color)
+            val attributes = resources.newTheme()
+                .apply { applyStyle(id, true) }
+                .obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenBackground))
+            try {
+                assertEquals("$name: windowSplashScreenBackground", context.getColor(color), attributes.getColor(0, 0))
+            } finally {
+                attributes.recycle()
+            }
+        }
     }
 
     private fun launch() {
