@@ -43,6 +43,7 @@ import com.doro.organizer.ui.common.DateFormats
 import com.doro.organizer.ui.common.DatePickerDialogTitle
 import com.doro.organizer.ui.common.SecureDialogWindow
 import com.doro.organizer.ui.common.dialogTitle
+import com.doro.organizer.ui.theme.todayAccentPickerColors
 import java.time.LocalDate
 
 /**
@@ -194,7 +195,12 @@ internal fun DateEndPickerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         SecureDialogWindow {
-            DatePicker(state = state, title = { DatePickerDialogTitle(state) }, showModeToggle = true)
+            DatePicker(
+                state = state,
+                title = { DatePickerDialogTitle(state) },
+                showModeToggle = true,
+                colors = todayAccentPickerColors(),
+            )
         }
     }
 }

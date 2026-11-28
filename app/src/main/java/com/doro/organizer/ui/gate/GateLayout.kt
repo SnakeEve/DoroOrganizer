@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.doro.organizer.R
+import com.doro.organizer.ui.theme.LocalThemeAccents
 
 /** The widest a gate screen's column grows (ui.md § 13.4). */
 internal val GATE_MAX_WIDTH = 400.dp
@@ -75,10 +79,19 @@ internal fun GateColumn(
     }
 }
 
-/** The app logo (ui.md § 10.1): 72 dp, 96 dp on the lock screen; decorative. */
+/**
+ * The app logo (ui.md § 10.1): 72 dp, 96 dp on the lock screen; decorative. Ark and Doro tint it with their `primary`,
+ * Default draws its own `#6750A4` (DEC-117 (6)).
+ */
 @Composable
 internal fun AppLogo(size: Dp = LOGO_SIZE) {
-    Image(painterResource(R.drawable.ic_app_logo), contentDescription = null, modifier = Modifier.size(size))
+    val tint = LocalThemeAccents.current.logoTint
+    Image(
+        painterResource(R.drawable.ic_app_logo),
+        contentDescription = null,
+        modifier = Modifier.size(size).testTag("gate_logo"),
+        colorFilter = tint.takeIf { it.isSpecified }?.let { ColorFilter.tint(it) },
+    )
 }
 
 /** The error icon of the open error, Corrupt and KeyUnavailable screens (ui.md § 10.5, § 10.7); decorative. */

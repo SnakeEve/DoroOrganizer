@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.doro.organizer.R
+import com.doro.organizer.ui.theme.todayAccent
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -270,6 +271,7 @@ private fun DayCell(
     val filled = isStart || isEnd || (selection as? DaySelection.Day)?.epochDay == day
     val isToday = date == today
     val colors = MaterialTheme.colorScheme
+    val todayColor = todayAccent()
     val description = dayDescription(date, isToday, marked, isStart, isEnd, inBand, formats)
     val clickLabel = stringResource(R.string.a11y_day_click)
     Box(
@@ -293,7 +295,8 @@ private fun DayCell(
                 .size(CIRCLE)
                 .clip(CircleShape)
                 .then(if (filled) Modifier.background(colors.primary) else Modifier)
-                .then(if (isToday) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier),
+                // Only around an unfilled circle: on the filled one Default's primary ring never showed (DEC-117 (6)).
+                .then(if (isToday && !filled) Modifier.border(1.dp, todayColor, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -303,7 +306,7 @@ private fun DayCell(
                 color = when {
                     filled -> colors.onPrimary
                     inBand -> colors.onPrimaryContainer
-                    isToday -> colors.primary
+                    isToday -> todayColor
                     else -> colors.onSurface
                 },
             )

@@ -11,13 +11,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import com.doro.organizer.model.AppTheme
 
 /**
  * The Material 3 theme of [theme] (DEC-117): light or dark as the system is; Default with dynamic color on API 31+ and
- * the M3 baseline schemes below (DEC-56), Ark and Doro with their own schemes. Only `MainActivity` passes the stored
- * theme (architecture.md § Layering rule 1).
+ * the M3 baseline schemes below (DEC-56), Ark and Doro with their own schemes, and the theme's [ThemeAccents]
+ * (DEC-117 (6)). Only `MainActivity` passes the stored theme (architecture.md § Layering rule 1).
  */
 @Composable
 fun DoroTheme(theme: AppTheme = AppTheme.Default, content: @Composable () -> Unit) {
@@ -30,7 +31,9 @@ fun DoroTheme(theme: AppTheme = AppTheme.Default, content: @Composable () -> Uni
         null
     }
     val colors = colorSchemeOf(theme, dark, dynamic)
-    MaterialTheme(colorScheme = colors, typography = Typography(), shapes = Shapes(), content = content)
+    CompositionLocalProvider(LocalThemeAccents provides accentsOf(theme, colors)) {
+        MaterialTheme(colorScheme = colors, typography = Typography(), shapes = Shapes(), content = content)
+    }
 }
 
 /**

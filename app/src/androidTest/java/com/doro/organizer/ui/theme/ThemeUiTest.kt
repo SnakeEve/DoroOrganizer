@@ -7,24 +7,38 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
+import androidx.compose.material3.R as MaterialR
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.doro.organizer.MainActivity
 import com.doro.organizer.R
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
+import com.doro.organizer.model.Perspective
 import com.doro.organizer.session.GateState
 import com.doro.organizer.testing.GateUi
 import com.doro.organizer.testing.ListComposeTest
 import com.doro.organizer.testing.RowsProbe
 import com.doro.organizer.testing.ScriptedGateComposeTest
 import com.doro.organizer.testing.themeScheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -41,10 +55,10 @@ import org.junit.experimental.runners.Enclosed
 import org.junit.runner.RunWith
 
 /**
- * testing.md I-72 (a)–(c), (e), the theme on screen (DEC-117 (4), (5)): the first frame drawn after the splash is
- * composed in the stored theme, the gate screens show it, and a change reaches the list and the window background on
- * the same activity without a re-query. (d) is `WindowSecurityTest$SettingsNeverRead`, unchanged: unread settings
- * never hold the splash.
+ * testing.md I-72 (a)–(c), (e)–(h), the theme on screen (DEC-117 (4)–(6)): the first frame drawn after the splash is
+ * composed in the stored theme, the gate screens show it, a change reaches the list and the window background on the
+ * same activity without a re-query, and the gate logo and the today marks take the theme's accents. (d) is
+ * `WindowSecurityTest$SettingsNeverRead`, unchanged: unread settings never hold the splash.
  */
 @RunWith(Enclosed::class)
 class ThemeUiTest {
@@ -134,6 +148,96 @@ class ThemeUiTest {
             assumeTrue("this wallpaper's Default background is Doro's: (c)'s pixel change is invisible", visible)
         }
 
+        /** I-72 (f): Ark tints the lock screen's logo with its `primary`, and none of the logo's own purple is left. */
+        @Test
+        fun theLockScreenLogo_isTintedWithArksPrimary() {
+            val logo = lockScreenLogo(AppTheme.Ark)
+
+            assertAtLeast(100, "px of Ark's primary in the logo", logo.count(themeScheme(AppTheme.Ark).primary))
+            assertEquals("px of the logo's own purple", 0, logo.count(LOGO_PURPLE))
+        }
+
+        /** I-72 (f): Default draws the logo in its own `#6750A4`, as before the themes. */
+        @Test
+        fun theLockScreenLogo_keepsItsOwnPurple_inDefault() {
+            assertAtLeast(100, "px of the logo's own purple", lockScreenLogo(AppTheme.Default).count(LOGO_PURPLE))
+        }
+
+        /**
+         * I-72 (g): Ark marks today in its `tertiary`. Another day is selected, so today's ring shows, and no note is
+         * dated today, so the cell has no has-notes dot (which stays `primary`).
+         */
+        @Test
+        fun theCalendarsTodayMarks_takeArksTertiary() {
+            val cell = calendarTodayCell(AppTheme.Ark)
+
+            val ark = themeScheme(AppTheme.Ark)
+            assertAtLeast(50, "px of Ark's tertiary in today's cell", cell.count(ark.tertiary))
+            assertEquals("px of Ark's primary in today's cell", 0, cell.count(ark.primary))
+        }
+
+        /** I-72 (g): Default keeps `primary` for the today marks. */
+        @Test
+        fun theCalendarsTodayMarks_stayPrimary_inDefault() {
+            val cell = calendarTodayCell(AppTheme.Default)
+
+            assertAtLeast(50, "px of Default's primary in today's cell", cell.count(themeScheme().primary))
+        }
+
+        /**
+         * I-72 (h): Doro marks today in the editor's date picker in its `tertiary`. M3's picker takes today from the
+         * system clock, not from `AppTime`, so the app's clock is set to the phone's: the picker of a new note, which
+         * has no date, then opens on today's month with no day selected, and today's day shows its ring. A run that
+         * crosses midnight no longer has the two clocks on one day, so it is reported as skipped.
+         */
+        @Test
+        fun theEditorsDatePicker_marksTodayInDorosTertiary() {
+            val day = LocalDate.now()
+            time.setZone(ZoneId.systemDefault())
+            time.setWallClock(Instant.now())
+            startWith(settings = { setTheme(AppTheme.Doro) })
+            editor.createNote()
+            val pickersToday = isPickersToday()
+
+            ui.click(EDITOR_DATE)
+            compose.waitUntil("the picker's today", GateUi.TIMEOUT_MS) {
+                LocalDate.now() != day || compose.onAllNodes(pickersToday).fetchSemanticsNodes().isNotEmpty()
+            }
+            assumeTrue("the run crossed midnight", LocalDate.now() == day)
+            compose.waitForIdle()
+            val cell = compose.onNode(pickersToday).captureToImage().toPixelMap()
+            assumeTrue("the run crossed midnight", LocalDate.now() == day)
+
+            val doro = themeScheme(AppTheme.Doro)
+            assertAtLeast(20, "px of Doro's tertiary in the picker's today", cell.count(doro.tertiary))
+        }
+
+        /** The lock screen's logo after a cold start through the real gate with [theme] stored. */
+        private fun lockScreenLogo(theme: AppTheme): PixelMap {
+            runBlocking {
+                scene.plant(KeyMode.PLAIN, lock = true)
+                scene.settings.setTheme(theme)
+            }
+            scene.coldStart()
+            ui.awaitLockScreen()
+            compose.waitForIdle()
+            return compose.onNodeWithTag(GATE_LOGO).captureToImage().toPixelMap()
+        }
+
+        /** Today's cell of the Calendar in day mode, tomorrow selected, with [theme] stored over an empty database. */
+        private fun calendarTodayCell(theme: AppTheme): PixelMap {
+            startWith(settings = { setTheme(theme) })
+            openTab(Perspective.Date)
+            ui.awaitTag(dayTag(today + 1))
+
+            compose.onNodeWithTag(dayTag(today + 1)).performClick()
+            compose.waitUntil("tomorrow is selected", GateUi.TIMEOUT_MS) {
+                compose.onAllNodes(hasTestTag(dayTag(today + 1)) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.waitForIdle()
+            return compose.onNodeWithTag(dayTag(today)).captureToImage().toPixelMap()
+        }
+
         private fun composedTheme(): AppTheme? {
             var theme: AppTheme? = null
             scene.onActivity { theme = it.composedTheme }
@@ -141,7 +245,28 @@ class ThemeUiTest {
         }
 
         private companion object {
+            const val GATE_LOGO = "gate_logo"
+            const val EDITOR_DATE = "editor_date"
+
+            /** The logo's own color, the fill of `ic_launcher_foreground` (ui.md § 10.1). */
+            val LOGO_PURPLE = Color(0xFF6750A4)
+
             val isLoading = describedWith(LOADING)
+
+            /**
+             * M3's day button of today in a date picker: its description holds M3's own "Today", read from material3's
+             * resources because they follow the phone's language, which the app's English-only strings do not (DEC-55).
+             */
+            fun isPickersToday(): SemanticsMatcher {
+                val todayWord = ApplicationProvider.getApplicationContext<Application>()
+                    .getString(MaterialR.string.m3c_date_picker_today_description)
+                return SemanticsMatcher("the date picker's today ($todayWord)") { node ->
+                    val config = node.config
+                    val texts = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                        config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    config.getOrNull(SemanticsProperties.Role) == Role.Button && texts.any { todayWord in it }
+                }
+            }
         }
     }
 
@@ -183,6 +308,18 @@ private fun windowBackground(drawable: Drawable?): Drawable = when (drawable) {
 }
 
 private fun hex(argb: Int) = "#%08X".format(argb)
+
+/** The number of pixels within 1 of 255 per channel of [color]. */
+private fun PixelMap.count(color: Color): Int {
+    var count = 0
+    for (x in 0 until width) {
+        for (y in 0 until height) if (this[x, y].near(color)) count++
+    }
+    return count
+}
+
+private fun assertAtLeast(min: Int, what: String, actual: Int) =
+    assertTrue("$what: $actual, expected at least $min", actual >= min)
 
 /** Equal within 1 of 255 per channel, the rounding of a captured pixel. */
 private fun Color.near(other: Color): Boolean = listOf(red to other.red, green to other.green, blue to other.blue)

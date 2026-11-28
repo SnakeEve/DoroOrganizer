@@ -23,6 +23,7 @@ import com.doro.organizer.ui.common.DialogContent
 import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.NoteRowUi
 import com.doro.organizer.ui.common.SecureDialogWindow
+import com.doro.organizer.ui.theme.todayAccentPickerColors
 import java.time.LocalDate
 
 /** The date every selected row shares (ui.md § 5.3); null when they differ or none has a date. */
@@ -79,6 +80,7 @@ internal fun SetDateDialog(
                     )
                 },
                 showModeToggle = true,
+                colors = todayAccentPickerColors(),
             )
         }
     }

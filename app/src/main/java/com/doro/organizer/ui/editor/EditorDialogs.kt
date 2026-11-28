@@ -40,6 +40,7 @@ import com.doro.organizer.ui.common.DialogTitle
 import com.doro.organizer.ui.common.EntityDeleteDialog
 import com.doro.organizer.ui.common.SecureDialogWindow
 import com.doro.organizer.ui.common.dialogTitle
+import com.doro.organizer.ui.theme.todayAccentPickerColors
 
 /** The dialog or sheet that [EditorUiState.dialog] names (ui.md § 6.14); each is composed by the editor. */
 @Composable
@@ -96,7 +97,12 @@ private fun EditorDateDialog(state: EditorUiState, onConfirm: (Long) -> Unit, on
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         SecureDialogWindow {
-            DatePicker(state = pickerState, title = { DatePickerDialogTitle(pickerState) }, showModeToggle = true)
+            DatePicker(
+                state = pickerState,
+                title = { DatePickerDialogTitle(pickerState) },
+                showModeToggle = true,
+                colors = todayAccentPickerColors(),
+            )
         }
     }
 }

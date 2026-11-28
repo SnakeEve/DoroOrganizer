@@ -30,6 +30,8 @@ import com.doro.organizer.ui.common.DateFormats
 import com.doro.organizer.ui.common.DateRangePickerDialogTitle
 import com.doro.organizer.ui.common.DaySelection
 import com.doro.organizer.ui.common.SecureDialogWindow
+import com.doro.organizer.ui.theme.todayAccent
+import com.doro.organizer.ui.theme.todayAccentPickerColors
 import java.time.LocalDate
 
 /**
@@ -67,7 +69,7 @@ internal fun CalendarSelectionHeader(
                 text = stringResource(R.string.label_today),
                 modifier = Modifier.padding(horizontal = 8.dp),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = todayAccent(),
             )
         }
         TextButton(onClick = onSelectRange, enabled = enabled) {
@@ -124,6 +126,7 @@ internal fun RangePickerDialog(
                 state = state,
                 modifier = Modifier.weight(1f),
                 title = { DateRangePickerDialogTitle(state) },
+                colors = todayAccentPickerColors(),
             )
         }
     }

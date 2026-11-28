@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.doro.organizer.model.AppTheme
 import java.lang.reflect.Method
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +16,8 @@ import org.junit.Test
 /**
  * testing.md I-70, the schemes: Ark's and Doro's four schemes set every role of material3 1.4.0 to ui.md § 13.1's
  * value (DEC-117 (3)), hold the owner's colors (DEC-117 (2)), and `colorSchemeOf` picks them while Default stays
- * DEC-56's dynamic or baseline scheme. The 192 values are literals here, so an edited scheme or table fails.
+ * DEC-56's dynamic or baseline scheme; `accentsOf` gives each theme its accents (DEC-117 (6)). The 192 values are
+ * literals here, so an edited scheme or table fails.
  */
 class ThemeSchemesTest {
     private val schemes = listOf("ArkLight" to ArkLight, "ArkDark" to ArkDark, "DoroLight" to DoroLight, "DoroDark" to DoroDark)
@@ -122,6 +124,31 @@ class ThemeSchemesTest {
             assertSame("$theme dark=$dark", scheme, colorSchemeOf(theme, dark, dynamic::invoke))
             assertSame("$theme dark=$dark", scheme, colorSchemeOf(theme, dark, null))
             assertEquals(0, dynamic.calls)
+        }
+    }
+
+    @Test
+    fun default_keepsTheLogosOwnColor_andMarksTodayInPrimary() {
+        val baseline = listOf("lightColorScheme()" to lightColorScheme(), "darkColorScheme()" to darkColorScheme())
+        for ((name, scheme) in schemes + baseline) {
+            val expected = ThemeAccents(logoTint = Color.Unspecified, today = scheme.primary)
+            assertEquals(name, expected, accentsOf(AppTheme.Default, scheme))
+        }
+    }
+
+    @Test
+    fun arkAndDoro_tintTheLogoInPrimary_andMarkTodayInTertiary() {
+        val cases = listOf(
+            Triple("ArkLight", AppTheme.Ark, ArkLight),
+            Triple("ArkDark", AppTheme.Ark, ArkDark),
+            Triple("DoroLight", AppTheme.Doro, DoroLight),
+            Triple("DoroDark", AppTheme.Doro, DoroDark),
+        )
+        for ((name, theme, scheme) in cases) {
+            // Distinct roles, so an accent read from the wrong one fails.
+            assertNotEquals(name, scheme.primary, scheme.tertiary)
+            val expected = ThemeAccents(logoTint = scheme.primary, today = scheme.tertiary)
+            assertEquals(name, expected, accentsOf(theme, scheme))
         }
     }
 
