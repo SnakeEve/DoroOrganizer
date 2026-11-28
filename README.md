@@ -4,7 +4,7 @@
 
 A fully offline Android notepad for analysts and team leads. Each note can be linked to any number of persons and projects, or to none, and the notes are browsed through five perspectives: **All**, **Individual**, **Project**, **Date** and **Orphan**.
 
-> **Status: in daily use.** Version 2.6.0 runs with real notes on the owner's phone (Poco F7, Android 16). Every task in [SPEC.md](SPEC.md) §T is built, except **T23** (the manual QA checklist, done with the owner), **T27** (the owner's own release key) and **T36 to T40** (the color themes of [FF-16](docs/future-features.md), designed on 2026-11-28 and being built since the owner's go the same day). All built tasks are tested on that phone except the newest, built on 2026-11-28: the phone tests of T32 to T34 (three small fixes, not yet in the app on the phone) run with T23, and T35, a build check, needs the phone only once: the next speed-test run must show that check running first. Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
+> **Status: in daily use.** Version 2.6.0 runs with real notes on the owner's phone (Poco F7, Android 16). Every task in [SPEC.md](SPEC.md) §T is built, except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). All built tasks are tested on that phone except the newest, built on 2026-11-28 and not yet in the app on the phone: the phone tests of T32 to T34 (three small fixes) and of T36 to T40 (the color themes Default, Ark and Doro, FF-16, DEC-117) run with T23, and T35, a build check, needs the phone only once: the next speed-test run must show that check running first. Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
 
 ## What the app does
 
@@ -139,6 +139,6 @@ The handoff notes cover two more loops in [dev/claude/HANDOFF.md](dev/claude/HAN
 
 Open a terminal in the repo root and start Claude Code. It reads [CLAUDE.md](CLAUDE.md) on its own, and every session begins with the start-up checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0: pull, read, verify, then plan the next tasks with the owner.
 
-- **Open tasks:** T23, the manual QA checklist on the phone with the owner; T27, the owner's own release key, whenever the owner makes it; and T36 to T40, the FF-16 color themes (DEC-117), being built since the owner's go of 2026-11-28.
+- **Open tasks:** T23, the manual QA checklist on the phone with the owner, which also runs the phone tests of T32 to T40 (built 2026-11-28 without the phone; T36 to T40 are the FF-16 color themes, DEC-117); and T27, the owner's own release key, whenever the owner makes it.
 - **New features:** picked with the owner from [docs/future-features.md](docs/future-features.md), then designed into SPEC.md rows before they are built.
 - **Two laptops, one repository:** work on one at a time; `git pull` before starting and push when done.
