@@ -275,7 +275,10 @@ private fun SemanticsNode.describe(): String {
     return "$name ${touchBoundsInRoot.width} x ${touchBoundsInRoot.height} px"
 }
 
-/** The `error` color of `DoroTheme` on this phone, in its current light or dark setting (DEC-56). */
+/**
+ * The `error` color of `DoroTheme` on this phone, in its current light or dark setting (DEC-56).
+ * Default theme only (DEC-117); themed tests take `colorSchemeOf` roles.
+ */
 fun themeErrorColor(): Color {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
