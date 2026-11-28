@@ -20,6 +20,7 @@ import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
 import com.doro.organizer.data.maintenance.MaintenanceOrigin
 import com.doro.organizer.data.maintenance.MaintenanceResult
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.model.UnlockBackoff
 import com.doro.organizer.model.backupFileName
@@ -61,9 +62,10 @@ data class SettingsUiState(
 
 /**
  * Settings (ui.md § 9): backup, restore, the key changes of ui.md § 8.8 with the backup offer of DEC-73, the biometric
- * lock with its password dialogs (ui.md § 8.14, § 8.16), screenshot protection and Encrypt backups. Outcomes of
- * `DbMaintenance` operations reach the user through the maintenance status host, never through this ViewModel
- * (ui.md § 2.4). Passwords pass through as arrays the receiver owns and zeroes; none is ever kept here (DEC-64).
+ * lock with its password dialogs (ui.md § 8.14, § 8.16), screenshot protection, Encrypt backups and the theme
+ * (ui.md § 8.19). Outcomes of `DbMaintenance` operations reach the user through the maintenance status host, never
+ * through this ViewModel (ui.md § 2.4). Passwords pass through as arrays the receiver owns and zeroes; none is ever
+ * kept here (DEC-64).
  */
 class SettingsViewModel(
     private val handle: SavedStateHandle,
@@ -78,9 +80,18 @@ class SettingsViewModel(
     private val state = MutableStateFlow(SettingsUiState(dialog = settingsDialogOf(handle[KEY_DIALOG])))
     val uiState: StateFlow<SettingsUiState> = state.asStateFlow()
 
+    /**
+     * The theme of the last theme write until the settings show it or the write fails: the settings lag behind a
+     * write, and a choice in that lag must compare with the theme the store is about to hold, not the one it held.
+     */
+    private var themeInFlight: AppTheme? = null
+
     init {
         viewModelScope.launch {
-            settingsStore.settings.collect { s -> state.update { it.copy(settings = s, retryAtElapsedMs = retryAtOf(s)) } }
+            settingsStore.settings.collect { s ->
+                if (s != null && s.theme == themeInFlight) themeInFlight = null
+                state.update { it.copy(settings = s, retryAtElapsedMs = retryAtOf(s)) }
+            }
         }
         viewModelScope.launch { maintenance.keyMode.collect { m -> state.update { it.copy(keyMode = m) } } }
     }
@@ -333,12 +344,32 @@ class SettingsViewModel(
 
     fun setEncryptBackups(on: Boolean) = write { settingsStore.setEncryptBackups(on) }
 
-    /** A failed DataStore write is a full disk (`SettingsStore`); the switch keeps showing the stored value. */
-    private fun write(edit: suspend () -> Unit) {
+    // Appearance (ui.md § 8.19, DEC-117 (7))
+
+    fun openTheme() = setDialog(SettingsDialog.Theme)
+
+    /**
+     * A tap on [theme] in the theme dialog: closes it and stores [theme] unless the store already holds it or is about
+     * to. Only while the dialog is open, so a second tap before it is gone does nothing.
+     */
+    fun chooseTheme(theme: AppTheme) {
+        if (state.value.dialog != SettingsDialog.Theme) return
+        setDialog(null)
+        if (theme == (themeInFlight ?: state.value.settings?.theme)) return
+        themeInFlight = theme
+        write(onFailure = { if (themeInFlight == theme) themeInFlight = null }) { settingsStore.setTheme(theme) }
+    }
+
+    /**
+     * A failed DataStore write is a full disk (`SettingsStore`); the switch keeps showing the stored value, and
+     * [onFailure] runs before the message.
+     */
+    private fun write(onFailure: () -> Unit = {}, edit: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 edit()
             } catch (e: IOException) {
+                onFailure()
                 post(UserMessage.error(AppError.StorageFull))
             }
         }

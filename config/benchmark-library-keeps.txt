@@ -754,3 +754,11 @@ kotlinx.coroutines.internal.MainDispatcherFactory { *; }
 kotlinx.coroutines.internal.ThreadSafeHeapNode { *; }
 
 # End of the T35 block. Every later entry needs a # reason line directly above it.
+
+# SPEC T40 (2026-11-28), an app change: with the Settings theme row and dialog, R8 regrouped the release app's
+# classes, so kotlin.jvm.internal.Intrinsics keeps no residual class of its own (its old residual name now goes to
+# Intrinsics$Kotlin) and areEqual is inlined at every call; the test code's == calls it.
+boolean kotlin.jvm.internal.Intrinsics.areEqual(java.lang.Object,java.lang.Object)
+# SPEC T40, the same regrouping: the release app keeps this one only as a static moved into another class
+# (CollectionsKt__IterablesKt); the test code's lateinit properties call it.
+void kotlin.jvm.internal.Intrinsics.throwUninitializedPropertyAccessException(java.lang.String)

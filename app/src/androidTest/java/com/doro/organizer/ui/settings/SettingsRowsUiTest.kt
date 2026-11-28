@@ -28,7 +28,9 @@ import com.doro.organizer.testing.GateUi
 import com.doro.organizer.testing.ScriptedGateComposeTest
 import com.doro.organizer.testing.assertNotCutOff
 import com.doro.organizer.testing.assertTouchTarget
+import com.doro.organizer.testing.hasHeadingText
 import com.doro.organizer.testing.textLayout
+import com.doro.organizer.testing.unclippedTop
 import com.doro.organizer.ui.DoroRoot
 import com.doro.organizer.ui.LocalUiGraph
 import com.doro.organizer.ui.theme.DoroTheme
@@ -38,11 +40,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The Settings rows (ui.md § 9.3–§ 9.5, DEC-72) from the committed key mode, the settings and the biometric
- * availability, all scripted: the encryption switch and the startup-password rows per mode, the biometric row per
- * availability with its enrollment and slot "Set up" buttons, the Recents hints of API 28–32, Encrypt backups forced
- * on while the database is encrypted, and the no-screen-lock card. The flows behind the rows are
- * `SettingsViewModelTest`, `BackupUiTest`, `RestoreUiTest` and `SettingsLockUiTest`.
+ * The order of the Settings sections (ui.md § 9.1) and the rows of § 9.3–§ 9.5 (DEC-72) from the committed key mode,
+ * the settings and the biometric availability, all scripted: the encryption switch and the startup-password rows per
+ * mode, the biometric row per availability with its enrollment and slot "Set up" buttons, the Recents hints of
+ * API 28–32, Encrypt backups forced on while the database is encrypted, and the no-screen-lock card. The flows behind
+ * the rows are `SettingsViewModelTest`, `BackupUiTest`, `RestoreUiTest`, `SettingsLockUiTest` and
+ * `ThemeSettingsUiTest`.
  */
 @RunWith(AndroidJUnit4::class)
 class SettingsRowsUiTest : ScriptedGateComposeTest() {
@@ -206,6 +209,16 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
         compose.onNodeWithTag(ENROLL).performScrollTo().assertTouchTarget()
     }
 
+    /** ui.md § 9.1: the four section headers, top to bottom (DEC-117 (7) put Appearance between Security and About). */
+    @Test
+    fun theSectionHeaders_followTheOrderOfTheLayout() {
+        openSettings()
+        val headers = listOf(SECTION_BACKUP, SECTION_SECURITY, SECTION_APPEARANCE, SECTION_ABOUT)
+        val tops = headers.map { compose.onNode(hasHeadingText(it)).unclippedTop() }
+        assertEquals("tops of $headers", tops.sorted(), tops)
+        assertEquals("distinct tops of $headers", headers.size, tops.toSet().size)
+    }
+
     private fun available(biometric: BiometricAvailability, slot: SlotState = SlotState.NotUsed) =
         LockAvailability(biometric, deviceSecure = true, slot)
 
@@ -239,6 +252,10 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
         const val NO_SCREEN_LOCK = "settings_no_screen_lock"
 
         // Literals copied from ui.md § 11.
+        const val SECTION_BACKUP = "Backup and restore"
+        const val SECTION_SECURITY = "Security"
+        const val SECTION_APPEARANCE = "Appearance"
+        const val SECTION_ABOUT = "About"
         const val ENCRYPTION_OFF = "Off. Notes are stored unencrypted on this device."
         const val ENCRYPTION_ON = "On. Notes are encrypted with a key kept on this device."
         const val ENCRYPTION_RECENTS = "On this Android version the recent apps screen can still show the app's last " +

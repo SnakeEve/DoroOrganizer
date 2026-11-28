@@ -26,6 +26,7 @@ import com.doro.organizer.testing.EditorUi
 import com.doro.organizer.testing.GateUi
 import com.doro.organizer.testing.ListComposeTest
 import com.doro.organizer.testing.RowsProbe
+import com.doro.organizer.testing.hasHeadingText
 import com.doro.organizer.testing.pickerRowTag
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -478,7 +479,7 @@ class PickerGroupsUiTest : ListComposeTest() {
 
     private fun row(id: Long) = hasTestTag(pickerRowTag(id))
 
-    private fun header(text: String) = hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+    private fun header(text: String) = hasHeadingText(text)
 
     private val createdRow = SemanticsMatcher("an entity created in this visit") {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("picker_new_") == true

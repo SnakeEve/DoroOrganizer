@@ -16,6 +16,7 @@ class SettingsDialogKeyTest {
         SettingsDialog.SlotSetupPassword,
         SettingsDialog.LockOffPassword,
         SettingsDialog.Notices,
+        SettingsDialog.Theme,
     ) + KeyFlow.entries.map(SettingsDialog::KeyChange)
 
     @Test
@@ -35,5 +36,6 @@ class SettingsDialogKeyTest {
     fun keysHoldNoFieldContent() {
         assertEquals("KeyChange:SetPassword", SettingsDialog.KeyChange(KeyFlow.SetPassword).toKey())
         assertEquals("BackupPassword:share", SettingsDialog.BackupPassword(share = true).toKey())
+        assertEquals("Theme", SettingsDialog.Theme.toKey())
     }
 }

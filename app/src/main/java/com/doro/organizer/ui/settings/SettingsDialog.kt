@@ -66,6 +66,9 @@ sealed interface SettingsDialog {
 
     /** The open-source notices (ui.md § 9.7). */
     data object Notices : SettingsDialog
+
+    /** The theme choice (ui.md § 8.19); it shows the stored theme and never saves a pending one. */
+    data object Theme : SettingsDialog
 }
 
 private const val PLAIN_WARNING = "PlainBackupWarning"
@@ -84,6 +87,7 @@ internal fun SettingsDialog.toKey(): String = when (this) {
     SettingsDialog.SlotSetupPassword -> "SlotSetupPassword"
     SettingsDialog.LockOffPassword -> "LockOffPassword"
     SettingsDialog.Notices -> "Notices"
+    SettingsDialog.Theme -> "Theme"
 }
 
 /** The [SettingsDialog] of a saved [key]; null for none, or for a key this version does not know. */
@@ -99,6 +103,7 @@ internal fun settingsDialogOf(key: String?): SettingsDialog? {
         "SlotSetupPassword" -> SettingsDialog.SlotSetupPassword
         "LockOffPassword" -> SettingsDialog.LockOffPassword
         "Notices" -> SettingsDialog.Notices
+        "Theme" -> SettingsDialog.Theme
         else -> null
     }
 }

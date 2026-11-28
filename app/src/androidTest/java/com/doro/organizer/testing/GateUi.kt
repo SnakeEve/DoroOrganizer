@@ -276,6 +276,16 @@ private fun SemanticsNode.describe(): String {
     return "$name ${touchBoundsInRoot.width} x ${touchBoundsInRoot.height} px"
 }
 
+/** A node with [text] that is a heading: a section or group header, or a dialog title (ui.md § 12.2). */
+fun hasHeadingText(text: String): SemanticsMatcher =
+    hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+/**
+ * The top of this node in the root, unclipped: a node scrolled out of a column's view keeps its place, where its
+ * `boundsInRoot` would be cut to the view.
+ */
+fun SemanticsNodeInteraction.unclippedTop(): Float = fetchSemanticsNode().positionInRoot.y
+
 /**
  * The scheme `DoroTheme` shows for [theme] on this phone, in its current light or dark setting, through the production
  * `colorSchemeOf`: Default with the wallpaper scheme on API 31+ (DEC-56), Ark and Doro with their own (DEC-117).

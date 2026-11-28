@@ -68,6 +68,10 @@ internal val DIALOG_STRINGS: List<TableString> = listOf(
         "%d of them will have no person or project left and will move to Orphans.",
     ),
     TableString.Single(R.string.open_source_notices, "Open-source notices"),
+    TableString.Single(R.string.theme_title, "Theme"),
+    TableString.Single(R.string.theme_default, "Default"),
+    TableString.Single(R.string.theme_ark, "Ark"),
+    TableString.Single(R.string.theme_doro, "Doro"),
     TableString.Single(R.string.lock_auto_off_title, "Biometric lock turned off"),
     TableString.Single(
         R.string.lock_auto_off_body,

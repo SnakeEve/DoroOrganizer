@@ -99,6 +99,7 @@ fun SettingsScreen(navigator: Navigator, startBackup: Boolean) {
             ) {
                 BackupSection(vm)
                 SecuritySection(state, vm)
+                AppearanceSection(state, vm)
                 AboutSection(vm)
             }
         }
@@ -266,6 +267,20 @@ private fun BiometricRow(state: SettingsUiState, mode: KeyMode, oldRecents: Bool
     }
 }
 
+/** The Theme row (ui.md § 9.1, DEC-117 (7)): it names the stored theme, so it waits for the settings. */
+@Composable
+private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
+    SectionHeader(stringResource(R.string.settings_section_appearance))
+    val settings = state.settings ?: return
+    ActionRow(
+        R.drawable.ic_palette,
+        stringResource(R.string.theme_title),
+        stringResource(themeName(settings.theme)),
+        "settings_theme",
+        vm::openTheme,
+    )
+}
+
 @Composable
 private fun AboutSection(vm: SettingsViewModel) {
     SectionHeader(stringResource(R.string.settings_section_about))
@@ -339,5 +354,8 @@ private fun SettingsDialogs(graph: UiGraph, state: SettingsUiState, vm: Settings
                 onDismiss = vm::dismissDialog,
             )
         SettingsDialog.Notices -> OpenSourceNoticesDialog(graph.dispatchers, onClose = vm::dismissDialog)
+        SettingsDialog.Theme -> state.settings?.let { settings ->
+            ThemeDialog(settings.theme, onChoose = vm::chooseTheme, onDismiss = vm::dismissDialog)
+        }
     }
 }

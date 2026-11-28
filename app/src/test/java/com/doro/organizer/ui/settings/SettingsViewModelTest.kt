@@ -19,6 +19,7 @@ import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
 import com.doro.organizer.data.maintenance.MaintenanceResult
 import com.doro.organizer.data.maintenance.MaintenanceStatus
+import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.model.UnlockBackoff
 import com.doro.organizer.security.AppLockController
@@ -49,7 +50,9 @@ import org.junit.Test
 /**
  * The Settings flows of ui.md § 8.5–§ 8.8, § 8.14, § 8.16 and § 9 that need no `Uri` (the document path is the Compose
  * half, `BackupUiTest`): the plaintext warning before any export, the backup offer of DEC-73 and its return, the
- * inline errors of the password dialogs, the outcomes of the lock toggles, and the saved dialog key.
+ * inline errors of the password dialogs, the outcomes of the lock toggles, the saved dialog key, and the theme choice
+ * of ui.md § 8.19 (I-73: a write only for a theme the store does not hold or is about to hold, only while the dialog
+ * is open, and the `StorageFull` message).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -394,6 +397,119 @@ class SettingsViewModelTest {
         vm.setScreenshotProtection(true)
         assertEquals(UiText.Error(AppError.StorageFull), vm.uiState.value.message?.text)
         assertEquals(false, settings.settings.value?.screenshotProtection)
+    }
+
+    @Test
+    fun chooseTheme_aDifferentTheme_isOneWrite_andClosesTheDialog() {
+        val handle = SavedStateHandle()
+        val vm = viewModel(handle)
+        vm.openTheme()
+        assertEquals("Theme", handle.get<String>("settingsDialog"))
+
+        vm.chooseTheme(AppTheme.Ark)
+
+        assertEquals(1, settings.edits)
+        assertEquals(AppTheme.Ark, settings.settings.value?.theme)
+        assertNull(vm.dialog)
+        assertNull(handle.get<String>("settingsDialog"))
+        assertNull(vm.uiState.value.message)
+    }
+
+    @Test
+    fun chooseTheme_theStoredTheme_writesNothing_andClosesTheDialog() = runTest {
+        settings.setTheme(AppTheme.Doro)
+        val before = settings.edits
+        val vm = viewModel()
+        vm.openTheme()
+
+        vm.chooseTheme(AppTheme.Doro)
+
+        assertEquals(before, settings.edits)
+        assertNull(vm.dialog)
+    }
+
+    @Test
+    fun chooseTheme_actsOnlyWhileTheThemeDialogIsOpen() {
+        val vm = viewModel()
+        vm.chooseTheme(AppTheme.Ark)
+        assertEquals("no dialog", 0, settings.edits)
+
+        vm.openNotices()
+        vm.chooseTheme(AppTheme.Ark)
+        assertEquals("another dialog", 0, settings.edits)
+        assertEquals(SettingsDialog.Notices, vm.dialog)
+
+        vm.openTheme()
+        vm.chooseTheme(AppTheme.Ark)
+        vm.chooseTheme(AppTheme.Doro) // a second tap before the dialog is gone
+        assertEquals(1, settings.edits)
+        assertEquals(AppTheme.Ark, settings.settings.value?.theme)
+    }
+
+    @Test
+    fun cancellingTheThemeDialog_writesNothing() {
+        val vm = viewModel()
+        vm.openTheme()
+        vm.dismissDialog()
+        assertNull(vm.dialog)
+        vm.chooseTheme(AppTheme.Ark)
+        assertEquals(0, settings.edits)
+        assertEquals(AppTheme.Default, settings.settings.value?.theme)
+    }
+
+    @Test
+    fun aFailedThemeWrite_closesTheDialog_withTheStorageText_andKeepsTheStoredTheme() {
+        settings.failEdits = true
+        val vm = viewModel()
+        vm.openTheme()
+
+        vm.chooseTheme(AppTheme.Ark)
+
+        assertNull(vm.dialog)
+        assertEquals(UiText.Error(AppError.StorageFull), vm.uiState.value.message?.text)
+        assertEquals(true, vm.uiState.value.message?.isError)
+        assertEquals(AppTheme.Default, settings.settings.value?.theme)
+    }
+
+    @Test
+    fun aChoiceWhileTheSettingsLagBehindAThemeWrite_comparesWithTheThemeBeingWritten() = runTest {
+        settings.publishEdits = false
+        val vm = viewModel()
+        vm.openTheme()
+        vm.chooseTheme(AppTheme.Ark)
+
+        vm.openTheme() // the settings still show Default
+        vm.chooseTheme(AppTheme.Default)
+        assertEquals("the choice of Default is written", 2, settings.edits)
+        assertEquals(AppTheme.Default, settings.snapshot().theme)
+
+        vm.openTheme()
+        vm.chooseTheme(AppTheme.Default)
+        assertEquals("Default is the theme being written", 2, settings.edits)
+    }
+
+    @Test
+    fun afterAFailedThemeWrite_theStoredTheme_writesNothing() = runTest {
+        settings.failEdits = true
+        val vm = viewModel()
+        vm.openTheme()
+        vm.chooseTheme(AppTheme.Ark)
+        settings.failEdits = false
+
+        vm.openTheme()
+        vm.chooseTheme(AppTheme.Default)
+
+        assertEquals(0, settings.edits)
+        assertEquals(AppTheme.Default, settings.snapshot().theme)
+    }
+
+    @Test
+    fun theThemeDialog_comesBackFromTheSavedState_withoutAWrite() {
+        val handle = SavedStateHandle()
+        viewModel(handle).openTheme()
+        store.clear()
+        assertEquals(SettingsDialog.Theme, viewModel(handle).dialog)
+        assertEquals(0, settings.edits)
     }
 
     private class ScriptedMaintenance : DbMaintenance by unused() {
