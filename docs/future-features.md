@@ -1,6 +1,6 @@
 # Future features
 
-Ideas for later builds of Doro Organizer (now 2.6.0, DEC-115). Nothing here is a commitment. An item is built only after the owner says go, a design run, new rows in [SPEC.md](../SPEC.md) §T (and §V where a rule changes), and a version counted by DEC-115.
+Ideas for later builds of Doro Organizer (now 2.7.0, DEC-115). Nothing here is a commitment. An item is built only after the owner says go, a design run, new rows in [SPEC.md](../SPEC.md) §T (and §V where a rule changes), and a version counted by DEC-115.
 
 ## How to use this list
 
@@ -236,7 +236,7 @@ The owner deferred these on 2026-11-24 ([HANDOFF.md](../dev/claude/HANDOFF.md) l
 
 ## 3. Small items listed for later (fixes and quality)
 
-Fixes, tests, records and developer tooling. R-1-F1 and R-4b-F-b2 were listed for later by the owner after the plan answers of 2026-11-25 ([HANDOFF.md](../dev/claude/HANDOFF.md) line 66); the others have the status the Notes give. PIPE, the build-script improvements, was released by the owner on 2026-11-27 and folded into `dev/claude/workflows/doro-build-tasks.js` on 2026-11-28 (HANDOFF section 3), so its row is gone. On the owner's go of 2026-11-27 ("do #1 #2 #3 #4": #2, the small-fixes build, and #3), R-4b-F-b1, R-1-F4, X-5 and BL-11-gate were built as SPEC T32, T33, T34 and T35 on 2026-11-28 (the phone tests of T32 to T34 run with T23), so their rows are gone too.
+Fixes, tests, records and developer tooling. R-1-F1 and R-4b-F-b2 were listed for later by the owner after the plan answers of 2026-11-25 ([HANDOFF.md](../dev/claude/HANDOFF.md) line 66); the others have the status the Notes give. PIPE, the build-script improvements, was released by the owner on 2026-11-27 and folded into `dev/claude/workflows/doro-build-tasks.js` on 2026-11-28 (HANDOFF section 3), so its row is gone. On the owner's go of 2026-11-27 ("do #1 #2 #3 #4": #2, the small-fixes build, and #3), R-4b-F-b1, R-1-F4, X-5 and BL-11-gate were built as SPEC T32, T33, T34 and T35 on 2026-11-28 (their device tests and owed red runs passed on the phone the same evening, HANDOFF section 1), so their rows are gone too.
 
 | ID | Feature | What it gives you | Size | Notes |
 |---|---|---|---|---|

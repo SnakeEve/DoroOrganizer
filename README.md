@@ -4,7 +4,7 @@
 
 A fully offline Android notepad for analysts and team leads. Each note can be linked to any number of persons and projects, or to none, and the notes are browsed through five perspectives: **All**, **Individual**, **Project**, **Date** and **Orphan**.
 
-> **Status: in daily use.** Version 2.6.0 runs with real notes on the owner's phone (Poco F7, Android 16). Every task in [SPEC.md](SPEC.md) §T is built, except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). All built tasks are tested on that phone except the newest, built on 2026-11-28 and not yet in the app on the phone: the phone tests of T32 to T34 (three small fixes) and of T36 to T40 (the color themes Default, Ark and Doro, FF-16, DEC-117) run with T23, and T35, a build check, needs the phone only once: the next speed-test run must show that check running first. Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
+> **Status: in daily use.** Version 2.7.0 runs with real notes on the owner's phone (Poco F7, Android 16) since 2026-11-29; it added the color themes Default, Ark and Doro (FF-16, DEC-117), two small fixes and a confirmation before removing the dates of selected notes (T32 to T34). Every task in [SPEC.md](SPEC.md) §T is built, except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). All built tasks are tested on that phone: the full phone test run of 2026-11-28 passed (1,360 tests, 0 failures), and the speed-test run showed T35's build check running first. In those speed tests the list query (P-1) missed its budget until the phone was restarted, and then sat at the line; the analysis found no slowdown in the code, and the owner's speed sign-off waits for T23. Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
 
 ## What the app does
 
@@ -99,7 +99,7 @@ What to expect:
 
 - **Install popups.** The first run installs four packages: the debug app, its test app and two test helpers. **HyperOS asks you to confirm each first install and cancels it after about 12 seconds**, so watch the phone and tap *Install*. Automated taps are blocked by the system. Later runs update the installed apps without asking.
 - **Switching computers.** Test apps signed by another computer's debug key cannot be updated. Uninstall the debug app and its test app first; that deletes test data only.
-- **Size.** The suite has about 1,200 tests. Each test runs in a fresh, cleared copy of the debug app, and only the debug app's data is wiped. A full run is best done in chunks by package.
+- **Size.** The suite has about 1,360 tests. Each test runs in a fresh, cleared copy of the debug app, and only the debug app's data is wiped. A full run is best done in chunks by package.
 - **What never gets touched.** The release app (`com.doro.organizer`) and its notes, by any test.
 - **Don't open the debug app while tests run.**
 
@@ -139,6 +139,6 @@ The handoff notes cover two more loops in [dev/claude/HANDOFF.md](dev/claude/HAN
 
 Open a terminal in the repo root and start Claude Code. It reads [CLAUDE.md](CLAUDE.md) on its own, and every session begins with the start-up checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0: pull, read, verify, then plan the next tasks with the owner.
 
-- **Open tasks:** T23, the manual QA checklist on the phone with the owner, which also runs the phone tests of T32 to T40 (built 2026-11-28 without the phone; T36 to T40 are the FF-16 color themes, DEC-117); and T27, the owner's own release key, whenever the owner makes it.
+- **Open tasks:** T23, the manual QA checklist on the phone with the owner (its full automatic phone test run, with the tests of T32 to T40, passed on 2026-11-28; the manual checks, the fingerprint tests at the sensor and the speed sign-off are still to do); and T27, the owner's own release key, whenever the owner makes it.
 - **New features:** picked with the owner from [docs/future-features.md](docs/future-features.md), then designed into SPEC.md rows before they are built.
 - **Two laptops, one repository:** work on one at a time; `git pull` before starting and push when done.
