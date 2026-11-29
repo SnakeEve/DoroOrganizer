@@ -19,7 +19,7 @@ Conventions used in this document:
 ```
 MainActivity (FragmentActivity) -> DoroTheme(theme, DEC-117) -> DoroRoot: one screen per gate state (architecture.md § Rendering)
 |
-+-- Gate screens: no note-derived data (DEC-66), section 10
++-- Gate screens: no note-derived data (DEC-66); the lock, password and Forgot password screens and the opening moment after them may show the user's before-unlock picture (DEC-118, section 10.1), section 10
 |   +-- Starting ............ held system splash, then a blank surface
 |   +-- NeedsPassword ....... PasswordScreen (cold start, database closed; startup, reminder or fingerprint-changed variant; "Use fingerprint")
 |   |                           --"Forgot password?"--> ForgotPasswordScreen
@@ -50,12 +50,12 @@ MainActivity (FragmentActivity) -> DoroTheme(theme, DEC-117) -> DoroRoot: one sc
     |      People and Projects with a person or project shown: ⋮ menu, rename dialog, delete impact dialog (sections 4.2, 8.4, 8.17)
     |
     +-- EditorKey ........ EditorScreen (section 6)
-    |      date picker dialog, unlink sheet, delete-note dialog, entity delete impact dialog
+    |      date picker dialog, unlink sheet, delete-note dialog, entity delete impact dialog, template dialog (new notes only, section 8.21)
     +-- PickerKey ........ EntityPicker, full screen (section 7)
     +-- SettingsKey ...... SettingsScreen (section 9)
            backup and restore dialogs, encryption and password dialogs, the turn-off-with-password dialog,
            the password-first dialog before fingerprint set-up (section 8.16),
-           open-source notices, the theme dialog (section 8.19)
+           open-source notices, the theme dialog (section 8.19), the app icon dialog and its confirmation (section 8.20); the two picture rows open the system file picker (section 9.9)
 ```
 
 - The navigation bar or rail is shown only while the top entry is a `TabKey`; the editor, pickers and Settings cover the whole window (DEC-50).
@@ -112,6 +112,7 @@ Every perspective screen has an M3 `TopAppBar` (small, pinned scroll behavior so
 - Shown on all five perspectives, including the picker body of Individual and Project (where it creates a note without prefill). Hidden in selection mode (DEC-36), and in Individual and Project while the primary is `Primary.Loading` (the body shows only the progress then, and the prefill is not known yet). The editor, pickers and Settings have no create button.
 - Tap: `Navigator.open(EditorKey(noteId = null, prefill = <prefill>))` with a new `visit` (DEC-100), with the prefill rule of section 6.7 (DEC-38).
 - Lists keep 88 dp of bottom content padding while the button is visible (56 dp button + 16 dp margin + 16 dp gap), so the last row can be scrolled clear of it. The embedded `EntityPicker` list of Individual and Project, where the button is shown, gets the same 88 dp.
+- Templates are picked inside a new note's editor (section 6.15, DEC-120): the button has no long-press, and its tap and its content description "Create new note" are unchanged.
 
 ### 2.4 Snackbars and notices
 
@@ -131,7 +132,7 @@ Every perspective screen has an M3 `TopAppBar` (small, pinned scroll behavior so
   ```
 
   `id` comes from a process-wide `AtomicLong` through the factories `UserMessage.of(text, isError)` and `UserMessage.error(error)` (`UiText.Error`, `isError = true`). The snackbar duration is `Long` when `isError`, else `Short`. Arguments are only nested `UiText`, never raw strings. The text is resolved with `stringResource` or `pluralStringResource` when it is shown, in the current locale.
-- Messages that must outlive the screen that caused them go to `AppMessages`, an application-scoped member of `AppContainer` exposed through `UiGraph` and `GateGraph` ([architecture.md § Dependency injection](architecture.md#dependency-injection)): `val pending: StateFlow<List<UserMessage>>`, `fun post(message: UserMessage)`, `fun consume(id: Long)`. The shell shows the head of `pending` in `appSnackbar` and consumes it after `showSnackbar` returns. Users: the editor after it closed itself ("1 note deleted", "This note no longer exists.", a failed save on leave, section 6.8), the outcomes of the fingerprint set-up offer (section 8.13) and a share sheet that could not be opened (section 8.12). It is state, not a `Channel`, so a message survives configuration changes (architecture.md § Layering, rule 7). `AppMessages` also holds one in-memory flag, the fingerprint-reset marker (`fun markFingerprintReset()`, `fun clearFingerprintReset()`, `fun consumeFingerprintReset(): Boolean`). The Forgot password flow sets it before it calls `DbMaintenance.resetPasswordWithBiometric` (section 8.15), and the maintenance status host reads it to choose the snackbar text of `KeyChanged(PASSWORD, PASSWORD)`, which the result alone cannot tell apart from a password change made with the old password (section 9.6, DEC-63). It holds no data and is not persisted; a process death before the snackbar leaves the plain "Startup password changed" text. The host consumes it when the snackbar starts and marks it again when that snackbar is cancelled before the user has seen it (a rotation or a lock while it shows), so the next host shows the same text (DEC-101).
+- Messages that must outlive the screen that caused them go to `AppMessages`, an application-scoped member of `AppContainer` exposed through `UiGraph` and `GateGraph` ([architecture.md § Dependency injection](architecture.md#dependency-injection)): `val pending: StateFlow<List<UserMessage>>`, `fun post(message: UserMessage)`, `fun consume(id: Long)`. The shell shows the head of `pending` in `appSnackbar` and consumes it after `showSnackbar` returns. Users: the editor after it closed itself ("1 note deleted", "This note no longer exists.", a failed save on leave, section 6.8), the outcomes of the fingerprint set-up offer (section 8.13), a share sheet that could not be opened (section 8.12) and the outcomes of Settings' background-picture rows ("Picture set", "Picture removed" and their errors, posted from `applicationScope`, so that they show wherever the user is, section 9.9). It is state, not a `Channel`, so a message survives configuration changes (architecture.md § Layering, rule 7). `AppMessages` also holds one in-memory flag, the fingerprint-reset marker (`fun markFingerprintReset()`, `fun clearFingerprintReset()`, `fun consumeFingerprintReset(): Boolean`). The Forgot password flow sets it before it calls `DbMaintenance.resetPasswordWithBiometric` (section 8.15), and the maintenance status host reads it to choose the snackbar text of `KeyChanged(PASSWORD, PASSWORD)`, which the result alone cannot tell apart from a password change made with the old password (section 9.6, DEC-63). It holds no data and is not persisted; a process death before the snackbar leaves the plain "Startup password changed" text. The host consumes it when the snackbar starts and marks it again when that snackbar is cancelled before the user has seen it (a rotation or a lock while it shows), so the next host shows the same text (DEC-101).
 - Snackbars carry counts and fixed texts only, never note text, names, search text or file names ([security.md § 8](security.md#8-screen-protection-dec-66-dec-67)). They have no action button (no undo, §7, DEC-36). Success messages use `SnackbarDuration.Short`; error messages use `SnackbarDuration.Long`.
 - Maintenance outcomes (backup, restore, key change, Start fresh) are published by `DbMaintenance.status` and rendered by the maintenance status host (section 8.12), not by the screen that started the operation, because a restore resets navigation (architecture.md § Threading). Outcome texts: section 9.6.
 - Four notices need acknowledgement and therefore show as an `AlertDialog` on top of the shell, once, as soon as the shell is composed: the Start-fresh notice (section 10.7, DEC-85), the restore encryption-off notice (section 8.7, DEC-86), the biometric-lock auto-off notice (section 9.4, [security.md § 7.6](security.md#76-device-credential-fallback-q7)) and the kekBroken notice (`AppLockController.kekNotice`, title `kek_notice_title`, body `kek_notice_body`, buttons "Back up now" (`action_backup_now`: opens Settings as `SettingsKey(startBackup = true)`, whose ViewModel runs "Backup all data" of section 9.2 once (`startRequestedBackup`, saved key `requestedBackupStarted`, section 9.8), with the plaintext warning of section 8.5 when the backup will be unencrypted, since the notice can outlive a Start fresh into `PLAIN`; then calls `dismissKekNotice()`; DEC-101) and "OK" (`dismissKekNotice()`)). On the Start-fresh, restore encryption-off and kekBroken notices Back and a tap outside act like "OK"; the auto-off notice closes only with its "OK" (Back and a tap outside do nothing), so it is never dismissed unread (DEC-101). The first two are rendered by the maintenance status host (section 8.12) from `DbMaintenance.status`; the third by the shell from the settings flow that `MainContent` already reads for `dataEpoch` ([architecture.md § Data reset](architecture.md#data-reset)). In `PASSWORD` mode the auto-off happens after a verified password ([security.md § 7.6](security.md#76-device-credential-fallback-q7)), so its notice appears once the shell is composed after that unlock, never on the lock screen. The fourth is rendered by the shell from `AppLockController.kekNotice` (reached through `UiGraph`). It appears after the app found that this phone's secure storage lost the part of the key that the startup password needs: either a fingerprint unlock reported it ([security.md § 3.7](security.md#37-biometric-slot-dec-60-dec-65-q8)), or a password unlock failed in the Keystore layer while the biometric slot was live, and the gate sent the unlock to the fingerprint route instead of the KeyUnavailable screen (DEC-86, `AppLockController.reportPasswordKekFailure()`, [security.md § 7.3](security.md#73-applockcontroller-and-mainactivity), architecture.md T59, T60). The fingerprint still works, and the body tells the user to make a backup and then to choose "Forgot password?" the next time the password is asked. The notice starts no reset itself: DEC-63 lists where the fingerprint reset is offered. It is withdrawn without a tap when the key is known to work again (DEC-86): a successful password unlock (the password has just passed the key store) or a successful fingerprint reset (which replaced the broken key) calls `AppLockController.clearKekBroken()`, which sets `kekNotice` to false; if the dialog is showing at that moment it closes, and if it has not been shown yet it never appears. The password screen's own explanation, the key-store line of section 10.2 (DEC-86), does not read `kekNotice`: it is the reason `KeyStoreFailed`, shown when the password is asked while no strong biometric is usable after such a failure, whether or not this notice was dismissed.
@@ -168,6 +169,8 @@ Top to bottom inside the list screen's `Scaffold`:
 5. The create button, floating at the bottom end (section 2.3), and the snackbar host (section 2.4).
 
 In Individual and Project, items 2–4 are replaced by the `EntityPicker` body while no entity is chosen (section 4.2; "All people" / "All projects" returns to it, DEC-112).
+
+- With an after-unlock picture (DEC-118 (7)), the Scaffold content draws `ListPicture` behind items 2 to 5 (filling the Scaffold, under the opaque top bar), at alpha 1 − `veilAlphaOf(colorScheme)` over the Scaffold's own `background`, which is the veil, and provides `LocalRowContainer` = `Color.Transparent` while it draws; the picker body of Individual and Project gets the same.
 
 ### 3.2 PerspectiveSpec
 
@@ -270,6 +273,7 @@ Rules:
 - "Clear filters" clears the person, project and date filters, empties the search text and closes the search bar. It never touches the primary selection.
 - In Date, the empty state is placed under the `MonthGrid` and the selection header, top-aligned (section 4.4). In the single-column Calendar the loading and empty items fill the viewport below the header (`fillParentMaxHeight`), so a grid dragged partly off screen keeps its place when a day is tapped (section 3.11 rule 4, DEC-110 (4)).
 - A failed write started from a list (done toggle, batch action) shows its `AppError` text (section 11.13) in a Long snackbar. The rows are untouched because the database is the only source of row state (architecture.md § Layering, rule 3).
+- When an after-unlock picture is set, the loading indicator, "(No data)" and "Clear filters" lie on the veil; the veil keeps their roles at 4.5:1 (section 12.6, testing.md I-77).
 
 ### 3.7 Row anatomy (`NoteRowItem`)
 
@@ -315,6 +319,7 @@ data class NoteRowUi(
 - Names in the summary keep the row order from the query (`Collator`, then id, DEC-32), people before projects. Duplicate names are shown as they are.
 - Selected rows (selection mode) use `ListItemDefaults.colors(containerColor = secondaryContainer)` plus the filled check mark (DEC-54).
 - Minimum row height 72 dp; no dividers.
+- The row's container is `rowContainerColor()`: `surface`, or transparent while an after-unlock picture is drawn (DEC-118 (7)); a selected row keeps `secondaryContainer`. Nothing else of the row changes: height, content, order and layout stay, with no cards.
 
 ### 3.8 Row interactions
 
@@ -466,6 +471,7 @@ An entity chosen:
 - "All people" / "All projects" (DEC-112, Q18), the first row of the title's picker, returns `PickerResult.Primary(kind, null)`. The screen empties the body's name search and asks the body's list for its first row, then `NoteListViewModel.clearPrimary()` removes the remembered id of this kind (`SettingsStore.clearRemembered(kind)`, whatever id it holds, also one behind an unsaved choice) and resets `unsavedChoice`: the picker body shows, and every later start opens on it until an entity is chosen. The other perspective's remembered id stays. If that write fails (a full disk), the picker body shows anyway (`unsavedChoice` = 0, section 3.10), the error snackbar "Not enough free storage to remember this choice for next time." (`primary_not_remembered`) shows, and the next start opens on the remembered entity (DEC-99).
 - "All …" changes nothing else: the secondary filters and the date filter stay (hidden while the body shows; they apply to the next entity, as for any change of entity); Back on the body or on an entity's list is the stack-level Back (to All) and never returns to the body, which only "All …", a deletion or a restore does; the create button on the body creates a note without prefill (DEC-38).
 - The picker body at its very top stays at its top while its rows change (DEC-112 (4)): when its first row differs from the previous rows' first row and its last layout had the first visible item at index 0 and offset 0 with no scroll in progress, it asks for item 0 at offset 0 in that composition (`TopAnchor.positionForPicker(items, atTop)` with `LastLayout.atRestAtTop`, the rule 1 of section 3.11 for the body; the body has its own `TopAnchor`, which `NoteListScreen` passes to its private `PickerBody`). A body that comes back first shows the names it had when it was last shown (its ViewModel's last state; the upstream stops 5 s after the body leaves), then the names read again, which may include a person or project added in a note meanwhile; this rule keeps the first name on top. It also brings the first name back when a name search is cleared at the very top.
+- While an after-unlock picture is drawn, the rows of the embedded picker body are transparent over it (section 7.2).
 
 ### 4.3 Orphan
 
@@ -482,6 +488,7 @@ Layout:
 - Single column (the default): one `LazyColumn` whose first item is the `MonthGrid` (centered, at most 480 dp wide), second item the selection header, then the rows or the empty state. The grid scrolls away with the list.
 - Two panes below the chip row when the window width is at least the expanded breakpoint (840 dp), or at least 600 dp while the window height is below 480 dp. The second case is a phone in landscape (DEC-01 forbids an orientation lock): there a single column puts the grid above the fold and the day list entirely below it, so every day tap would need a scroll (§2 Date UX 3). The start pane is 360 dp wide and holds the `MonthGrid` and the selection header in a vertically scrollable column; the end pane holds the list.
 - Breakpoints come from `currentWindowAdaptiveInfoV2().windowSizeClass` (section 2.1; `currentWindowAdaptiveInfo()` is deprecated in adaptive 1.3.0), never from `Configuration` ([architecture.md](architecture.md)). Verify at setup: the breakpoint API of the pinned material3-adaptive (`isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND)`, `isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)` and `!isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)`, or the `windowWidthSizeClass` and `windowHeightSizeClass` equivalents). Settled from the library classes (T16): the three `WindowSizeClass` calls exist in the pinned versions and are used.
+- With an after-unlock picture, the MonthGrid, the selection header and the day list lie on the veil in both Calendar layouts; filled day circles and range bands stay opaque marks.
 
 Initial and saved state:
 - A fresh entry (cold start, DEC-28) opens on the current month in day mode with today selected (DEC-53); that list may be "(No data)".
@@ -654,10 +661,13 @@ Overflow items, in this order (§3 icon menu):
 
 | Item (key) | Enabled | Opens |
 |---|---|---|
+| "Use template…" (`menu_use_template`) | Shown only in an editor opened for a new note (`noteId = null`); enabled while the content is blank by `TextWhitespace` or is still the outline that the template picked last put there, shown disabled otherwise | Template dialog (section 8.21) |
 | "Unlink person or project…" (`menu_unlink`) | the association area shows at least one chip (saved or created in this edit) | Unlink sheet (section 6.10) |
 | "Delete person…" (`menu_delete_person`) | always | Delete picker for persons (section 6.11) |
 | "Delete project…" (`menu_delete_project`) | always | Delete picker for projects (section 6.11) |
 | "Delete note" (`menu_delete_note`) | always | Delete note dialog (section 6.12) |
+
+A `HorizontalDivider` (8 dp vertical padding) follows "Use template…". A stored note's menu shows only the four §3 items. Adding the item to the §3 icon menu is DEC-120's erratum.
 
 There is no "Discard changes" item: the editor saves on leave (DEC-37).
 
@@ -667,8 +677,8 @@ There is no "Discard changes" item: the editor saves on leave (DEC-37).
 - Placeholder "Title / content" (`content_hint`, DEC-39) in `onSurfaceVariant`, shown while the field is empty. A blank existing note shows this placeholder, never "(No data)" (DEC-25).
 - The text is plain and stored exactly as typed, Markdown included; nothing is rendered or trimmed (DEC-39, §12).
 - Keyboard: `KeyboardType.Text`, `KeyboardCapitalization.Sentences`, autocorrect on, `ImeAction.Default` (Enter inserts a line break). The field is always wrapped in `NoPersonalizedLearning`, which always asks the keyboard not to learn (DEC-71, Q11), as in section 3.3 ([security.md § 11](security.md#11-keyboard-and-autofill-dec-71-q11)).
-- Focus: a new note (opened with `noteId = null`) requests focus once, on the first composition after `loading` becomes false (section 6.14), and shows the keyboard, for low-friction capture (§10). A `focusRequested` flag in the `SavedStateHandle` prevents a second request after rotation or process death. An existing note opens without focus, so the keyboard does not cover it.
-- State: `EditorViewModel` owns a `TextFieldState` saved through `SavedStateHandle.saveable(key = "content", saver = ContentStateSaver)`. That saver keeps the text and the selection only, never the undo history (DEC-37), so the history survives a rotation but not a process death. Opening a stored note starts with an empty undo history (DEC-104), so undo cannot empty the field and leaving cannot then save the empty text over the note. The field uses the `ContentCap` input transformation (section 6.9). Settled: `SavedStateHandle.saveable` works for `TextFieldState` in the pinned lifecycle-viewmodel-compose (T18). `TextFieldState.Saver` was replaced in T22 because it also saves the undo history.
+- Focus: a new note (opened with `noteId = null`) requests focus once, on the first composition after `loading` becomes false (section 6.14), and shows the keyboard, for low-friction capture (§10). A `focusRequested` flag in the `SavedStateHandle` prevents a second request after rotation or process death. An existing note opens without focus, so the keyboard does not cover it. It also takes focus, and the keyboard shows, once after a pick in the template dialog (section 6.15).
+- State: `EditorViewModel` owns a `TextFieldState` saved through `SavedStateHandle.saveable(key = "content", saver = ContentStateSaver)`. That saver keeps the text and the selection only, never the undo history (DEC-37), so the history survives a rotation but not a process death. Opening a stored note starts with an empty undo history (DEC-104), so undo cannot empty the field and leaving cannot then save the empty text over the note. The field uses the `ContentCap` input transformation (section 6.9). Settled: `SavedStateHandle.saveable` works for `TextFieldState` in the pinned lifecycle-viewmodel-compose (T18). `TextFieldState.Saver` was replaced in T22 because it also saves the undo history. A pick clears the undo history when it held no step, like the load of a stored note (DEC-104, DEC-120).
 
 ### 6.4 Association area
 
@@ -700,7 +710,7 @@ The area that §3 calls "association area for Persons and Projects (multi-select
 
 - The create button passes `NotePrefill(personId, projectId, epochDay)` in the `EditorKey`, filled from the perspective's primary only (DEC-38, table in section 3.2): Individual → the chosen person; Project → the chosen project; Date in day mode → the selected day; Date in range mode, All, Orphan, and Individual or Project without a chosen entity → nothing. Secondary filters and the search text never prefill.
 - A prefilled entity appears as a normal chip and a prefilled date as a normal date; the user can remove both. Chip names: stored links take theirs from `loadNote` (`NoteDetail.persons`, `NoteDetail.projects`); prefilled ids, the ids of a picker result and the links of a restored draft are resolved with the existence probe `EntityRepository.observe(kind, id).first()`; an entity created in this edit keeps its `NewEntity` name under its new id after the insert. An id that no longer exists is dropped from the draft without a message.
-- Prefills are part of the draft's initial value, so a draft that holds only its prefill is unchanged and is not saved on leave (DEC-37, section 6.8).
+- Prefills are part of the draft's initial value, and so is the outline of a picked template (section 6.15, DEC-120), so a draft that holds only its prefill or an untouched outline is unchanged and is not saved on leave (DEC-37, section 6.8).
 
 ### 6.8 Saving, as the user experiences it
 
@@ -710,14 +720,14 @@ When the editor writes:
 
 | Trigger | New note (never inserted) | Existing note |
 |---|---|---|
-| Save action | Always inserts, even a completely blank note (§3 "prepare a note in advance"), then closes | Writes if content, date or links differ from the stored note, then closes |
-| Back (system or toolbar), leaving by navigation, the app going to the background (`ON_STOP`) | Inserts only if the draft differs from its initial value (the prefill is part of it, section 6.7) and is not blank | Writes if content, date or links differ from the stored note |
+| Save action | Always inserts, even a completely blank note or one holding only its outline (§3 "prepare a note in advance"), then closes | Writes if content, date or links differ from the stored note, then closes |
+| Back (system or toolbar), leaving by navigation, the app going to the background (`ON_STOP`) | Inserts only if the draft differs from its initial value (the prefill and a picked template's outline are part of it, sections 6.7 and 6.15) and is not blank | Writes if content, date or links differ from the stored note |
 | "Add person" / "Add project" while the draft holds an entity of that kind created in an earlier visit of this edit (section 6.4, DEC-111 (7), Q31) | As on Back (the created entity makes the draft differ and not blank), then the picker opens | As on Back (the created entity is a change), then the picker opens |
 | "Delete person…" / "Delete project…" while the draft holds an entity of that kind created in an earlier visit of this edit (section 6.11, DEC-111 (8)) | As on Back (the created entity makes the draft differ and not blank), then the delete picker opens | As on Back (the created entity is a change), then the delete picker opens |
 | A pick in "Delete person…" / "Delete project…" (section 6.11, step 2) | As on Back, then the impact dialog opens | As on Back, then the impact dialog opens |
 | Opening the note, scrolling, focusing | never | never (no `updated_at` change, DEC-21) |
 
-- "Blank" means: empty content, no date, unchecked, no links and no created entities. This keeps "+ then Back" and "remove the prefill, then Back" from creating empty notes, while the Save action still creates a deliberately blank note. The "not blank" condition is DEC-37's rule for a prefill that the user removed: such a draft differs from its initial value but holds nothing worth saving, so leaving inserts nothing (testing.md I-36 pins it).
+- "Blank" means: content empty or equal to the outline of the note's initial value (section 6.15), no date, unchecked, no links and no created entities. This keeps "+ then Back", "remove the prefill, then Back" and "pick a template, then Back" from creating empty notes, while the Save action still creates a deliberately blank note. The "not blank" condition is DEC-37's rule for a prefill that the user removed: such a draft differs from its initial value but holds nothing worth saving, so leaving inserts nothing (testing.md I-36 pins it; testing.md I-85 pins the template cases).
 - Content compares by exact string equality, so whitespace edits count; a change that is reverted before leaving is no change (data-layer.md § Note save).
 - Back is never intercepted: there is no "unsaved changes" prompt and no confirmation (DEC-37, architecture.md § Back behavior), so predictive back animates from the editor.
 - `EditorScreen` calls `EditorViewModel.saveOnLeave()` on the entry's `ON_STOP` and when its composition ends ([architecture.md § Threading](architecture.md#threading)); a call that finds the draft equal to its baseline writes nothing.
@@ -774,23 +784,24 @@ An entity of that kind created in an earlier visit of this edit is saved before 
 
 - The body is `BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()) { Column(Modifier.fillMaxSize().verticalScroll(scrollState), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp)) { /* sections of section 6.1; the content field gets heightIn(max = maxHeight) */ } } }`: the scrolling viewport ends above the keyboard, its height bounds the content field (DEC-105) and follows the keyboard in the same frame, the content is at most 720 dp wide and centered, the system-bar insets already applied by the `Scaffold` are not added twice, and the focused text field brings its caret into view while typing.
 - `MainActivity` needs `android:windowSoftInputMode="adjustResize"` so IME insets reach Compose on every API level. The manifest itself is in [security.md § 9.1](security.md#91-manifest).
-- Opening a dialog, sheet or picker from the editor hides the keyboard; returning does not reopen it.
+- Opening a dialog, sheet or picker from the editor hides the keyboard; returning does not reopen it, except after a pick in the template dialog, which focuses the content field and shows the keyboard once the window has focus again (section 6.15, DEC-120); a request not yet taken when the editor stops or leaves composition is dropped. Cancel, Back and a tap outside the template dialog leave the keyboard down.
 
 ### 6.14 Editor state
 
 ```kotlin
 data class EditorUiState(
     val loading: Boolean,                  // true until loadNote (existing note) and the name probes finish; ends once, never returns
-    val isNew: Boolean,                    // opened with noteId == null; drives the title only
+    val isNew: Boolean,                    // opened with noteId == null; drives the title and the template item (section 6.15)
     val noteId: Long?,                     // set after the first insert
     val date: LocalDate?, val overdue: Boolean,
     val checked: Boolean,
     val people: List<LinkChip>, val projects: List<LinkChip>,
-    val dialog: EditorDialog?,             // DeleteNote | Unlink | DatePicker | DeleteImpact(kind, id, name, n, m)
+    val dialog: EditorDialog?,             // DeleteNote | Unlink | DatePicker | DeleteImpact(kind, id, name, n, m) | Template
     val message: UserMessage?,
     val closed: Boolean,                   // the editor asks to leave: Save finished, the note was deleted or is gone
     val openLinks: EntityKind?,            // "Add person"/"Add project" after the save before its picker: take it (takeLinksRequest { navigator.isTop(key) }) and open that picker while on top (DEC-111 (7)); not saved
     val openDelete: EntityKind?,           // "Delete person…"/"Delete project…" after the save before its picker: take it (takeDeleteRequest { navigator.isTop(key) }) and open that picker while on top (DEC-111 (8)); not saved
+    val focusContent: Boolean,             // a template pick asks for the field's focus once (DEC-120); not saved
 ) { override fun toString() = "EditorUiState(noteId=$noteId)" }   // DEC-70
 data class LinkChip(val id: Long?, val newKey: String?, val name: String) {   // id for saved entities, newKey for created ones
     override fun toString() = "LinkChip(id=$id)"
@@ -799,9 +810,23 @@ data class LinkChip(val id: Long?, val newKey: String?, val name: String) {   //
 
 - The content text is not in `EditorUiState`; it lives in the `TextFieldState` (section 6.3).
 - While `loading` is true the body shows nothing for 500 ms and then a centered `CircularProgressIndicator` (`a11y_loading`). The content field, the chips, the date row and the checkbox are not composed, and Save and the overflow menu are disabled, so nothing typed can be overwritten by the loaded content and no action can run on a draft that is not loaded. Back still closes the editor, and nothing is saved because the draft equals its initial value.
-- `EditorDialog` is saved as the String key `editorDialog` (its simple name). A restored `DeleteImpact` keeps only its kind and entity id and re-reads the name and counts with `personDeleteImpact` / `projectDeleteImpact`, so a restored dialog never shows stale counts. The selection inside an open `DatePicker` is UI-local, and the overflow menu is not restored after process death.
-- Saved in the `SavedStateHandle`: the `NoteDraft` fields except `content` ([data-layer.md § Note save](data-layer.md#note-save)) as `draftKey` (section 6.8), `noteId`, `date`, `checked`, `personIds`, `projectIds` (`LongArray`), `newPersonKeys` / `newPersonNames` and `newProjectKeys` / `newProjectNames`; the `epoch` of [architecture.md § Data reset](architecture.md#data-reset); the initial values `initialDate`, `initialChecked`, `initialPersonIds`, `initialProjectIds`; `loaded` (the draft holds the stored note's values, so a restore that died while loading loads again); `discarded` (a deleted or vanished draft is never saved, also after process death); `pickerBasePersonIds` / `pickerBaseProjectIds` (section 6.4); the content (`"content"`: text and selection only, section 6.3), `focusRequested` (section 6.3) and `editorDialog`. The initial content of an existing note is not saved: after process death it is reloaded with `loadNote`, which also tells whether an `ON_STOP` save already stored the draft.
+- `EditorDialog` is saved as the String key `editorDialog` (its simple name). A restored `DeleteImpact` keeps only its kind and entity id and re-reads the name and counts with `personDeleteImpact` / `projectDeleteImpact`, so a restored dialog never shows stale counts. The selection inside an open `DatePicker` is UI-local, and the overflow menu is not restored after process death. A restored Template dialog opens once the draft has loaded.
+- Saved in the `SavedStateHandle`: the `NoteDraft` fields except `content` ([data-layer.md § Note save](data-layer.md#note-save)) as `draftKey` (section 6.8), `noteId`, `date`, `checked`, `personIds`, `projectIds` (`LongArray`), `newPersonKeys` / `newPersonNames` and `newProjectKeys` / `newProjectNames`; the `epoch` of [architecture.md § Data reset](architecture.md#data-reset); the initial values `initialDate`, `initialChecked`, `initialPersonIds`, `initialProjectIds`; `templateText` (the outline the last template put in; the content of a never-inserted note's initial value, DEC-120); `loaded` (the draft holds the stored note's values, so a restore that died while loading loads again); `discarded` (a deleted or vanished draft is never saved, also after process death); `pickerBasePersonIds` / `pickerBaseProjectIds` (section 6.4); the content (`"content"`: text and selection only, section 6.3), `focusRequested` (section 6.3) and `editorDialog`. The initial content of an existing note is not saved: after process death it is reloaded with `loadNote`, which also tells whether an `ON_STOP` save already stored the draft.
 - Verify at setup: an editor holding 200,000 characters (about 400,000 bytes when parcelled: one UTF-16 copy of the text; the undo history is not saved, DEC-37) plus five tabs, each with Select all over the 10,000-note fixture (at most 1,000 saved ids each, section 3.10), must keep the whole saved state below 500 KB and must not raise `TransactionTooLargeException` when the activity saves its state on the test phone, and on API 28 when an optional managed-device or emulator job runs (DEC-15, testing.md I-38). If it does, raise a DEC-37 amendment before changing where the draft is kept. The editor opens only at a tab root outside selection mode, so the test reaches this scenario with four tabs and the editor on All (testing.md I-38). Outcome on the owner's phone (T22, DEC-57): with `TextFieldState.Saver` the activity state was 814,568 bytes (transaction 814,712) and `ON_STOP` crashed with `TransactionTooLargeException`, which raised the DEC-37 amendment; with `ContentStateSaver` it is 414,432 bytes (transaction 414,576, device run B, 2026-11-22).
+
+### 6.15 Templates (DEC-120)
+
+A new note can start from one of six built-in outlines (FF-08 stage 1). The dialog is section 8.21; the save rule is section 6.8 with DEC-37 as amended.
+
+- **Where.** Only in an editor opened for a new note (`EditorKey.noteId == null`): "Use template…" is the first item of its ⋮ menu, with a divider below it (section 6.2). A stored note's menu has neither, even when the note is blank.
+- **When.** The item is enabled while the content is blank by `TextWhitespace` (empty, spaces, line breaks) or exactly equals the outline that the template picked last in this editor put there (`templateText`). Otherwise it is shown disabled (TalkBack says "disabled"). A template never inserts at the cursor and never replaces typed text other than spaces and line breaks; clearing the field offers the item again; a second template replaces an untouched first one. An editor that has asked to leave (`closed`) offers nothing.
+- **The outline.** Line 1 is the name, a space, U+2013 and a space (`template_title_line`, `"%1$s – "`); each label follows on its own line as `"<Label>: "` (`template_label_line`), joined by `LINE_BREAK`, with no line break after the last. The six English outlines (`\n` is a line break; trailing spaces are text): `1:1 – \nAgreed: \nFollow-up: \nTopics: ` (cursor 6, 36 characters), `Meeting – \nOutcomes: \nActions: \nPurpose: ` (10, 41), `Interview – \nKey points: \nActions: \nQuestions: ` (12, 47), `Analysis – \nRecommendation: \nSummary: \nEvidence: ` (11, 49), `Decision – \nDecided: \nContext: \nOptions: ` (11, 41), `Risk – \nMitigation: \nImpact: \nLikelihood: ` (7, 42).
+- **A pick** replaces the whole content in one `TextFieldState.edit` and puts the cursor at the end of line 1, so the topic typed next joins the name in the row title (DEC-39). When the undo history held no step before the pick (a new note before anything was typed, or right after a pick that itself found no step), it is cleared, so undo never removes the outline or brings back an earlier template; when it holds the user's own edits (anything typed in this visit, even a single space or a word erased again), it is kept, and undo first reverts the pick, then the earlier steps, an earlier template's outline among them. People, projects, date and done are untouched, the tab's prefill included (DEC-38). The placeholder "Title / content" disappears because the field is no longer empty.
+- **Focus.** Once the activity window has focus again after the dialog, the content field takes focus and the keyboard shows, once (`EditorUiState.focusContent`, not saved). A request not yet taken when the editor stops or leaves composition (a rotation, a lock, Home) is dropped, so the keyboard never comes up after a return.
+- **Saving.** For a never-inserted note, the outline is part of its initial value (`templateText` in the `SavedStateHandle`): on any leave an untouched outline, an untouched outline with its prefill removed, an erased outline and a second untouched template insert nothing; a link, date, tick or created entity added without typing inserts the note with its outline; anything typed inserts it; Save always inserts it. After the first insert the stored note is the baseline, so a pick then is an ordinary edit that the next leave writes (section 6.8, DEC-37).
+- **Language.** Names, labels and formats are strings.xml resources, resolved in the dialog in the current language; the outline is kept as text, so a language change never makes an untouched note look changed.
+- **Once saved** a template note is an ordinary note: the canonical order (DEC-23), the orphan rule, the row title (the first non-blank line trimmed by `TextWhitespace`, for example "Decision –" or "Decision – Budget") with the next two non-blank lines below it, the limits, and a search for "Decision" finds it together with any other note holding the word (DEC-29). Never "(No data)": an outline is not blank.
+- **Later waves.** Wave B adds your own templates as a second group of the same dialog and, by default, "Save as template…" beside "Use template…"; wave C's "Related notes" forms its own menu group before the §3 items (DEC-120 (7)).
 
 ## 7. EntityPicker
 
@@ -842,6 +867,8 @@ Full-screen form, top to bottom:
 4. A `LazyColumn` with the rows of sections 7.3 and 7.4, keyed by `"any"`, `"all"`, `"create"`, `"new:<key>"`, `"header:<n>"` and the entity id. The two `BatchAssociate` tabs share one `LazyListState`, so a tab does not keep its own scroll position.
 
 The embedded form has no app bar and no tabs: the search field and the list fill the perspective body under the perspective's own app bar.
+
+The embedded body inside a tab root takes `rowContainerColor()` for its five row kinds (transparent over an after-unlock picture, DEC-118 (7)); the full-screen picker is its own NavEntry and always keeps `surface`.
 
 Name search is a case-insensitive substring match on the name, done in memory with `SearchText.fold` (data-layer.md § Editor loads, pickers and existence probes). It filters every section; empty sections and their headers are hidden. Blank input shows everything.
 
@@ -1132,7 +1159,7 @@ Opened by "Erase all data and start over" on the Forgot password screen (section
 | Part | Text |
 |---|---|
 | Title | "Erase all data?" (`erase_title`) |
-| Body | "All notes, people and projects, the encryption key and the security settings will be deleted from this device. This cannot be undone." (`erase_body`) |
+| Body | "All notes, people and projects, the encryption key and the security settings will be deleted from this device. The theme, the app icon and any background pictures stay; you can remove the pictures in Settings afterwards. This cannot be undone." (`erase_body`; SPEC T42 writes it without ", the app icon", which T46 adds; DEC-118 (8), DEC-119 (1)) |
 | Field | Single-line `OutlinedTextField` labelled "Type ERASE to confirm" (`erase_prompt` "Type %1$s to confirm" with `erase_word` "ERASE"); `KeyboardCapitalization.Characters`, autocorrect off |
 | Buttons | "Cancel" · "Erase all data" (`action_erase`, destructive), enabled only while the trimmed input equals `erase_word` ignoring case (`Locale.ROOT`) |
 
@@ -1364,6 +1391,54 @@ Shown by the "Theme" row of Settings (section 9.1). A single-choice list: one ta
 - State: `SettingsDialog.Theme`, saved as `"Theme"` under `settingsDialog` (section 9.8), so it survives rotation and process death; it shows the stored theme and never saves a pending choice. Like the row, it is composed only once the settings are known, so a dialog restored before the first settings value waits for it rather than showing a wrong selection. Like every Settings dialog, it is not shown under the maintenance overlay or while the status host shows a dialog.
 - Composable: `internal fun ThemeDialog(current, onChoose, onDismiss)` in `ui/settings/ThemeDialog.kt`, test tag `theme_dialog`, beside `@StringRes internal fun themeName(theme: AppTheme): Int` (Default → `theme_default`, Ark → `theme_ark`, Doro → `theme_doro`), which the row of section 9.1 also uses. It is in `dialogCatalog` (DEC-116; testing.md I-68, I-35, L-25, L-29).
 
+### 8.20 App icon (DEC-119)
+
+Shown by the "App icon" row of Settings (section 9.1). Two steps: a single-choice list, then a confirmation, because a switch closes the app.
+
+**The list** (`SettingsDialog.AppIconList`, saved as `"AppIconList"`):
+
+| Part | Text |
+|---|---|
+| Title | "App icon" (`app_icon_title`), a `DialogTitle` (section 8.1) |
+| Options | "Default" (`app_icon_default`), "Doro" (`app_icon_doro`), in this order, each with a 40 dp preview; the stored icon is selected |
+| Buttons | "Cancel" (`action_cancel`), alone, in the confirm slot; there is no OK |
+
+- Each option is one `Modifier.selectable(selected, role = Role.RadioButton)` row, full width and at least 64 dp high, holding `RadioButton(selected, onClick = null)`, the preview and the name in `bodyLarge`, with the test tag `app_icon_option_<AppIcon name>`. The options sit in a `Column(Modifier.selectableGroup())` inside `DialogContent`.
+- `AppIconPreview(icon, size)` is decorative (`contentDescription = null`): a circle in the icon's background color holding its foreground layer drawn at 1.5 × the size, so the visible 72 dp of the 108 dp layer fill the circle; the layers come from `appIconLayers(icon)` (Default: `@color/ic_launcher_background` and the vector `ic_launcher_foreground`; Doro: `@color/ic_launcher_doro_background` and `@mipmap/ic_launcher_doro_foreground`).
+- A tap calls `SettingsViewModel.chooseAppIcon(icon)`, which acts only while the list is open, so a second tap before it is gone does nothing: the stored icon closes the list and writes nothing; the other icon opens the confirmation. "Cancel", Back and a tap outside close it and write nothing.
+
+**The confirmation** (`SettingsDialog.AppIconConfirm(icon)`, saved as `"AppIconConfirm:<key>"`, for example `"AppIconConfirm:doro"`; test tag `app_icon_confirm_dialog`):
+
+| Part | Text |
+|---|---|
+| Title | "Change the app icon?" (`app_icon_confirm_title`), a `DialogTitle` |
+| Body | the icon's 48 dp preview and its name (`titleMedium`), then "The app closes to change its icon. Open it again from the new icon; it can take a few seconds to appear, and your home screen may put it in another place." (`app_icon_confirm_body`) |
+| Buttons | "Cancel" (`action_cancel`) and "Change and close" (`app_icon_confirm`, tag `app_icon_confirm`, the default color: no data is lost) |
+
+- Both buttons are disabled while it works (`busy`) and while a background-picture operation runs (`pictures.busySlot`, section 9.9); Back and a tap outside do nothing while busy.
+- "Change and close" calls `confirmAppIcon()`, which acts only while this dialog is open, nothing is busy, `DbMaintenance.status` is `Idle` or `Finished` and no picture operation runs. A confirmation of the stored icon (restored after the switch happened) closes without a write. Otherwise it calls `LauncherIcons.switchTo(icon, previous = stored) { settingsStore.setAppIcon(it) }` (DEC-119 (4)): `WriteFailed` (full disk) closes the dialog and shows the `StorageFull` text (section 11.13) in a Long snackbar, and nothing is switched; `NotSwitched` closes it and shows "The app icon could not be changed." (`app_icon_failed`) in a Long snackbar, with the previous icon put back; `Switched` closes it and sets `closing`, and `SettingsScreen` calls `finishAndRemoveTask()`: the app closes at once and leaves Recents. The process lives on, so the next open follows the return-from-background rules until Android ends it.
+- Drafts: an editor sits below Settings only when the kekBroken notice opened Settings over it (section 2.4); its draft was saved when Settings covered it, and if that save failed its message was shown; a confirmed switch drops that unsaved draft as removing the app from Recents would.
+
+**Both dialogs.** The `text` slot is wrapped in `SecureDialogWindow` without `hideOverlays` (section 8.1, DEC-102); `DialogProperties` keep their defaults and `securePolicy` stays `Inherit` (DEC-67). They survive rotation and process death through `settingsDialog` (an unknown key restores as no dialog), are composed only once the settings are known, and, like every Settings dialog, are not shown under the maintenance overlay or while the status host shows a dialog. `busy` and `closing` are not saved. Composables: `internal fun AppIconDialog(current, onChoose, onDismiss)` (tag `app_icon_dialog`) and `internal fun AppIconConfirmDialog(icon, busy, onConfirm, onDismiss)` in `ui/settings/AppIconDialogs.kt`, beside `appIconName(icon)` (Default → `app_icon_default`, Doro → `app_icon_doro`), `appIconLayers(icon)` and `AppIconPreview`. Both are in `dialogCatalog` (DEC-116; testing.md I-68, I-35, L-25, L-29).
+
+### 8.21 Template (DEC-120)
+
+Shown by "Use template…" in a new note's ⋮ menu (section 6.2). One tap uses a template and closes the dialog.
+
+| Part | Text |
+|---|---|
+| Title | "Choose a template" (`template_dialog_title`), a `DialogTitle` (section 8.1) |
+| Options | 1:1, Meeting, Interview, Analysis, Decision, Risk (`template_name_*`), in this order, each with its three labels below it joined by `names_separator` (for example "Decided, Context, Options") |
+| Buttons | "Cancel" (`action_cancel`), alone, in the confirm slot; there is no OK |
+
+- Each option is one clickable `Column` with `Role.Button`, full width and at least 56 dp high, with no fixed height and no `maxLines`: the name in `bodyLarge` and `onSurface`, the labels in `bodyMedium` and `onSurfaceVariant`; test tag `template_option_<BuiltInTemplate name>` (`template_option_OneOnOne`, …, `template_option_Risk`). TalkBack reads one merged node, for example "Decision, Decided, Context, Options". The list scrolls inside `DialogContent`, while the title and the button stay.
+- Each option resolves its name, labels and outline with `stringResource` in composition, in the current language, and hands a `TemplateOutline` to `EditorViewModel.applyTemplate`, which acts only while this dialog is open (a second tap before it is gone does nothing): it closes the dialog, fills the outline and asks for the field's focus (section 6.15).
+- "Cancel", Back and a tap outside close it (`closeDialog`): nothing changes, the keyboard stays down and the field stays unfocused. Opening the dialog hides the keyboard first (section 6.13) and is an editor action (DEC-111 (7)).
+- The `text` slot is wrapped in `SecureDialogWindow` without `hideOverlays` (section 8.1, DEC-102); `DialogProperties` keep their defaults, `securePolicy` stays `Inherit` (DEC-67).
+- State: `EditorDialog.Template`, saved as `"Template"` under `editorDialog` (section 6.14): it survives rotation, a lock and process death, and a restored dialog opens once the draft has loaded. The ⋮ menu itself is UI-local and is not restored.
+- Composable: `internal fun TemplateDialog(onChoose, onDismiss)` in `ui/editor/TemplateDialog.kt`, test tag `template_dialog`. It is reached through `visitListWindows`, which opens it in its real editor window (testing.md I-68), not through `dialogCatalog`: DEC-116 lets a dialog join any visitor that opens it, and leaving `testing/DialogCatalog.kt` unchanged keeps the benchmark keep rules (DEC-103 (5)).
+- Wave B adds your own templates as a second group under headings, through a parameter that defaults to none, so this dialog, its tags and its tests stay as they are.
+
 ## 9. Settings screen
 
 `SettingsScreen` and `SettingsViewModel` (`ui/settings`), opened from the gear action of any perspective (`SettingsKey`, DEC-51). What each setting does is defined in [security.md § 2](security.md#2-security-settings); this section defines the screen.
@@ -1372,7 +1447,7 @@ Shown by the "Theme" row of Settings (section 9.1). A single-choice list: one ta
 
 - `Scaffold` with a `TopAppBar`: navigation icon `ic_arrow_back` "Back" (`action_back`), title "Settings" (`settings_title`). The body is a vertically scrolling column, at most 720 dp wide and centered.
 - Section headers: `titleSmall` in `primary`, 16 dp side padding, `Modifier.semantics { heading() }`.
-- Rows are M3 `ListItem`s with a leading 24 dp icon (decorative), a headline and a supporting text. A switch row is one `Modifier.toggleable(value, role = Role.Switch)` node whose `Switch` has `onCheckedChange = null`; its accessible name is the headline and its state comes from the switch. An action row is one `Modifier.clickable(role = Role.Button)` node.
+- Rows are M3 `ListItem`s with a leading 24 dp icon (decorative), a headline and a supporting text. A switch row is one `Modifier.toggleable(value, role = Role.Switch)` node whose `Switch` has `onCheckedChange = null`; its accessible name is the headline and its state comes from the switch. An action row is one `Modifier.clickable(role = Role.Button)` node. A picture row (rows 11 and 12) is a `ListItem` that is not itself clickable: its texts merge into one node, and its "Choose" and "Remove" buttons are their own nodes (section 9.9).
 
 Order of sections and rows:
 
@@ -1391,9 +1466,12 @@ Order of sections and rows:
 | 9 | "Encrypt backups" (`encrypt_backups_title`) | switch | always | `ic_enhanced_encryption` |
 | | **Appearance** (`settings_section_appearance`) | header | always | |
 | 10 | "Theme" (`theme_title`) · the stored theme's name: "Default", "Ark" or "Doro" (`theme_default`, `theme_ark`, `theme_doro`); opens the theme dialog (section 8.19, DEC-117) | action | once the settings are known | `ic_palette` |
+| 11 | "Picture before unlock" (`picture_before_title`) · state line, where it shows, storage note, "Choose" and "Remove" (section 9.9, DEC-118) | picture row | once its slot is read | `ic_screen_lock_portrait` |
+| 12 | "Picture after unlock" (`picture_after_title`) · as row 11 (section 9.9) | picture row | once its slot is read | `ic_wallpaper` |
+| 13 | "App icon" (`app_icon_title`) · the stored icon's name: "Default" or "Doro" (`app_icon_default`, `app_icon_doro`); opens the app icon dialog (section 8.20, DEC-119) | action | once the settings are known | `ic_apps` |
 | | **About** (`settings_section_about`) | header | always | |
-| 11 | "Version" (`about_version_title`) · the app's `versionName`, read with `PackageManager.getPackageInfo(packageName, 0)` (no `BuildConfig` is generated) | info | always | `ic_info` |
-| 12 | "Open-source notices" (`open_source_notices`) · "Licenses of the libraries in this app, including SQLCipher" (`open_source_notices_summary`) | action | always | `ic_description` |
+| 14 | "Version" (`about_version_title`) · the app's `versionName`, read with `PackageManager.getPackageInfo(packageName, 0)` (no `BuildConfig` is generated) | info | always | `ic_info` |
+| 15 | "Open-source notices" (`open_source_notices`) · "Licenses of the libraries in this app, including SQLCipher" (`open_source_notices_summary`) | action | always | `ic_description` |
 
 - The visible labels of rows 1 and 3 are the §4 texts, so no separate content description is set and TalkBack reads the label (DEC-55).
 - No "Clear all data" row in v1 (§8 lists it as "optional later").
@@ -1401,6 +1479,7 @@ Order of sections and rows:
 - `SettingsViewModel` re-reads the device-dependent inputs (biometric availability, `isDeviceSecure()`) in a `LifecycleResumeEffect`, so returning from system settings updates the screen.
 - Rows 4 to 9 appear once the settings and the key mode are known (the mode is never null in `Ready`); rows 4 and 7 also wait for the first `availability()` answer, so no row shows a state it then corrects.
 - Row 10 appears once the settings are known (always in `Ready`); its supporting text follows the stored theme.
+- Rows 11 and 12 each appear once the store has read that row's slot (its status is no longer `Unknown`; `start()` probes both slots at process start, normally long before `Ready`, but neither E1 nor the gate waits for it); row 13 appears once the settings are known; its supporting text follows the stored icon. During the build the rows land in the order T42 (row 12), T43 (row 11), T46 (row 13); a row is always placed after Theme and before the rows that follow it here, so the order above holds at every step.
 
 ### 9.2 Backup and restore rows
 
@@ -1529,22 +1608,54 @@ Outcomes of operations started in `Ready` are shown by the host in the shell; ou
 
 ### 9.8 Settings state
 
-`SettingsViewModel(handle: SavedStateHandle, requestedBackup: Boolean, maintenance: DbMaintenance, lock: AppLockController, settingsStore: SettingsStore, notes: NoteRepository, external: ExternalActivities, appTime: AppTime)`, built by `settingsFactory(graph, requestedBackup)` in the `SettingsKey` entry (`requestedBackup` = `SettingsKey.startBackup`), combines, with no database access except the one-shot `NoteRepository.hasAnyData()` of the backup offer (DEC-73):
-- `SettingsStore.settings` (screenshot protection, biometric lock, encrypt backups, the lock auto-off notice, the unlock backoff values, the theme);
+`SettingsViewModel(handle: SavedStateHandle, requestedBackup: Boolean, maintenance: DbMaintenance, lock: AppLockController, settingsStore: SettingsStore, notes: NoteRepository, external: ExternalActivities, appTime: AppTime, pictures: BackgroundPictures, appMessages: AppMessages, applicationScope: CoroutineScope, dispatchers: AppDispatchers, launcherIcons: LauncherIcons)`, built by `settingsFactory(graph, requestedBackup)` in the `SettingsKey` entry (`requestedBackup` = `SettingsKey.startBackup`; `settingsFactory` passes the five new members from `UiGraph`, DEC-118, DEC-119), combines, with no database access except the one-shot `NoteRepository.hasAnyData()` of the backup offer (DEC-73):
+- `SettingsStore.settings` (screenshot protection, biometric lock, encrypt backups, the lock auto-off notice, the unlock backoff values, the theme, the app icon);
+- `BackgroundPictures.pictures` for the picture rows (statuses and the slot in work, never a bitmap; section 9.9);
 - the committed key mode (section 9.3);
 - biometric availability and `isDeviceSecure()` from `AppLockController`, refreshed on resume, including the biometric slot state `LockAvailability.slot: SlotState` (`NotUsed` outside `PASSWORD` mode or with the lock off, `Ready`, `Missing`, `Invalidated`, `Unknown` (DEC-77); [security.md § 7.1](security.md#71-availability-and-the-settings-row)) for the rows of section 9.4; `availability()` is a suspend call, made in `viewModelScope`.
 
 Running operations, restore phases and outcomes are not part of it: the maintenance status host renders `DbMaintenance.status` (section 8.12), and `SettingsScreen` reads the status and the gate state only to hold its dialogs back (below).
 
-`SettingsUiState(settings: Settings?, retryAtElapsedMs: Long, keyMode: KeyMode?, availability: LockAvailability?, dialog: SettingsDialog?, busy: Boolean, dialogError: AppError?, message: UserMessage?)`: `retryAtElapsedMs` is the stored backoff clamped by `UnlockBackoff.effectiveRetryAt` (section 8.8); `busy` disables the open dialog's buttons and the switches while a call runs; `dialogError` is the `WrongPassword` or `Throttled` of the open password dialog; `message` is the screen's own snackbar (a picker that could not open: `error_file_access` Long; a failed toggle or `hasAnyData()`; the outcomes of sections 8.14 and 8.16). `toString()` prints the key mode, the dialog, the busy flag, the error and the message id only (DEC-70).
+`SettingsUiState(settings: Settings?, retryAtElapsedMs: Long, keyMode: KeyMode?, availability: LockAvailability?, dialog: SettingsDialog?, busy: Boolean, dialogError: AppError?, message: UserMessage?, pictures: PictureRows?, closing: Boolean)`: `retryAtElapsedMs` is the stored backoff clamped by `UnlockBackoff.effectiveRetryAt` (section 8.8); `busy` disables the open dialog's buttons and the switches while a call runs; `dialogError` is the `WrongPassword` or `Throttled` of the open password dialog; `message` is the screen's own snackbar (a picker that could not open: `error_file_access` Long; a failed toggle or `hasAnyData()`; the outcomes of sections 8.14 and 8.16); `pictures` is `PictureRows(before, after, busySlot)`: the statuses and the slot in work, never a bitmap (section 9.9); `closing` is set after a successful icon switch, the screen then calls `finishAndRemoveTask()` (section 8.20), and it is not saved. `toString()` prints the key mode, the dialog, the busy flag, `closing`, the picture statuses and `busySlot`, the error and the message id only (DEC-70).
 
-`SettingsDialog` is `PlainBackupWarning(share)`, `BackupPassword(share)`, `BackupOffer`, `KeyChange(flow: KeyFlow)` (`KeyFlow`: `EncryptOn`, `SetPassword`, `ChangePassword`, `RemovePassword`, `EncryptOff`), the `LockPassword` dialogs `LockOnPassword`, `SlotSetupPassword` (section 8.16) and `LockOffPassword` (section 8.14), `Notices` (section 9.7) and `Theme` (section 8.19), saved as `"Theme"`; `openTheme()` opens the theme dialog, and `chooseTheme(theme)` acts only while it is open. The open dialog is part of the UiState, saved as a String key like `ListDialog` (section 3.10), for example `"KeyChange:SetPassword"` or `"BackupPassword:share"`; an unknown key restores as no dialog. Password texts never are saved (section 8.1). `SavedStateHandle` keys:
+`SettingsDialog` is `PlainBackupWarning(share)`, `BackupPassword(share)`, `BackupOffer`, `KeyChange(flow: KeyFlow)` (`KeyFlow`: `EncryptOn`, `SetPassword`, `ChangePassword`, `RemovePassword`, `EncryptOff`), the `LockPassword` dialogs `LockOnPassword`, `SlotSetupPassword` (section 8.16) and `LockOffPassword` (section 8.14), `Notices` (section 9.7), `Theme` (section 8.19), saved as `"Theme"`, and `AppIconList` and `AppIconConfirm(icon)` (section 8.20), saved as `"AppIconList"` and `"AppIconConfirm:<key>"`; `openTheme()` opens the theme dialog, and `chooseTheme(theme)` acts only while it is open. The picture rows call `choosePicture`, `onPictureDocument` and `removePicture` (section 9.9; their outcomes are posted to `AppMessages` from `applicationScope`), the App icon row `openAppIcon`, `chooseAppIcon` and `confirmAppIcon` (section 8.20); `onLaunchFailed` also covers the two picture kinds. The open dialog is part of the UiState, saved as a String key like `ListDialog` (section 3.10), for example `"KeyChange:SetPassword"` or `"BackupPassword:share"`; an unknown key restores as no dialog. Password texts never are saved (section 8.1). `SavedStateHandle` keys:
 - `settingsDialog`: the dialog key;
 - `backupTarget`: the document `Uri` the picker returned while its backup password is asked (a picker result, never a secret; DEC-64), removed when that dialog closes;
 - `backupBeforePassword`: the pending step of the backup offer (DEC-73, section 8.8);
 - `requestedBackupStarted`: the backup that `SettingsKey(startBackup = true)` asked for has been started, so a recreation does not start it again (section 2.4).
 
-`SettingsScreen` consumes the `Backup` and `Restore` results of `ExternalActivities` while it is the top entry, and maps their launch failures to its message. It shows none of its dialogs while the gate is `Maintenance` (a dialog window would draw over the overlay) or while the status host shows a dialog (`hostViewOf(…).isDialog`, section 8.12), so a failure message or a restore question comes first and DEC-73's "after the failure message, this dialog appears again" holds (DEC-101).
+`SettingsScreen` consumes the `Backup`, `Restore`, `PictureBeforeUnlock` and `PictureAfterUnlock` results of `ExternalActivities` while it is the top entry, and maps their launch failures to its message. It shows none of its dialogs while the gate is `Maintenance` (a dialog window would draw over the overlay) or while the status host shows a dialog (`hostViewOf(…).isDialog`, section 8.12), so a failure message or a restore question comes first and DEC-73's "after the failure message, this dialog appears again" holds (DEC-101).
+
+### 9.9 Background pictures (DEC-118)
+
+Rows 11 "Picture before unlock" and 12 "Picture after unlock" of section 9.1 (FF-17). On screen: sections 3.1, 3.7 and 10.1; storage and rules: [architecture.md § Background pictures](architecture.md#background-pictures).
+
+**Row anatomy.** Each row is an M3 `ListItem` that is not itself clickable: a decorative leading icon (`ic_screen_lock_portrait`, `ic_wallpaper`), the headline (`picture_before_title`, `picture_after_title`) and, as supporting content, top to bottom:
+- the state line: "No picture" (`picture_none`), "Your picture" (`picture_chosen`) or "The picture could not be shown. Choose it again or remove it." (`picture_unreadable`); on the row of the slot in work (`busySlot`), "Copying the picture…" (`picture_copying`);
+- where it shows: before: "Shows on the lock and password screens, which appear only with the biometric lock or a startup password. Anyone holding the phone sees it there." (`picture_before_summary`); after: "Shows faintly behind the lists of the five tabs." (`picture_after_summary`);
+- the storage note: "Kept on this phone without the app's encryption, and not in backups." (`picture_storage_note`);
+- the buttons: `TextButton` "Choose" (`action_choose_picture`; content description "Choose the picture before unlock" / "Choose the picture after unlock", `a11y_choose_picture_before` / `a11y_choose_picture_after`; tags `picture_choose_before` / `picture_choose_after`) and, only while a copy exists ("Your picture" or "could not be shown"), `TextButton` "Remove" (`action_remove_picture`; "Remove the picture before unlock" / "Remove the picture after unlock", `a11y_remove_picture_before` / `a11y_remove_picture_after`; tags `picture_remove_before` / `picture_remove_after`).
+
+The texts merge into one TalkBack stop (`Modifier.semantics(mergeDescendants = true) {}`; tags `settings_picture_before`, `settings_picture_after`), and each button is its own stop with the M3 48 dp touch target. Every button of both rows is disabled while any picture operation runs. The rows wrap at 200 % font.
+
+**Choose** opens the system file picker (`ACTION_OPEN_DOCUMENT` asking for the MIME types `image/jpeg` and `image/png`, the same SAF picker as Restore, which hides or greys out other files) under the 10-minute re-lock exemption (security.md § 7.7).
+- Backing out of the picker changes nothing and shows nothing. A picker that cannot be launched shows `error_file_access` (Long).
+- A picked file is copied at once, off the main thread; the row shows "Copying the picture…", typically well under a second (a large photo can take a second or two).
+- The outcome is a snackbar of the shell (`AppMessages`), posted from `applicationScope`, so it shows wherever the user is and also after Settings was left: "Picture set" (`picture_set`, Short); "This picture is too large. Choose one under 64 MB and 100 megapixels." (`picture_error_too_large`, Long); "This file cannot be used. Choose a JPEG or PNG picture that is not animated." (`picture_error_format`, Long) when the file is neither a JPEG nor a PNG, or is an animated PNG; "This file could not be read as a picture." (`picture_error_not_picture`, Long) when a JPEG or PNG does not decode (a damaged file); `error_file_access` (Long) when the provider fails in any way; `error_storage_full` (Long) when storage is full; `error_busy` (Long) when another picture operation runs (only a guard: the buttons are disabled).
+- Every failure leaves that slot's previous picture (or none) exactly as it was.
+- If the app locks while the picker stays open for more than 10 minutes, the picked file waits in the inbox and is copied after the unlock, when Settings shows again; a data reset meanwhile (Erase, Restore, Start fresh) drops it. After a process death while the picker is open, the result reaches the new process and is copied after the unlock, as Restore's is (testing.md M-10).
+
+**Remove** deletes that slot's copy at once, with no confirmation, and shows "Picture removed" (`picture_removed`, Short); the lists or the lock screen lose the picture at once (crossfade). A rare delete failure shows `error_file_access` and keeps the picture.
+
+**Picture rules.**
+- Formats: JPEG and PNG only (the owner's answer of 2026-11-29, DEC-118 (12)(c)). The app decides by the file's bytes, never by its name or the type its provider reports: a JPEG starts with FF D8 FF and a PNG with 89 50 4E 47 0D 0A 1A 0A, so a PNG named .jpg is taken as a PNG and a JPEG named .png as a JPEG. An animated PNG (an `acTL` chunk before the first `IDAT`) is refused, and so is every other format, GIF, WebP, HEIC/HEIF, AVIF and BMP among them, with "This file cannot be used. Choose a JPEG or PNG picture that is not animated." (`picture_error_format`), before any decoding. A sideways photo shows upright (EXIF orientation). Transparency is kept: transparent parts show the theme's background, at full strength before unlock and under the veil after. Wide-gamut and HDR photos are stored as ordinary sRGB pictures.
+- Limits: at most 64 MB, at most 16,384 px on a side and at most 100 megapixels: 108 MP and 200 MP photos are refused, the owner's 50 MP camera photos pass.
+- The copy is screen-sized: never enlarged, scaled down to cover the screen held upright, and at most twice the screen's pixels (about 7.1 MP on the Poco F7), so a portrait photo is sharp in portrait. In landscape and split screen it is center-cropped and may show up to about 1.4 × enlarged (softer); a tiny picture is enlarged, and a panorama shows its middle.
+- No location, camera data or original file name is kept.
+
+**Data operations.** Erase, the first-run reset, Restore and Start fresh keep both pictures, and the Erase dialog says so (section 8.10). Backups never contain them, so after a restore on a new phone they must be chosen again. The system's Clear storage and an uninstall delete them.
+
+**Edge cases.** The same picture in both slots makes two independent copies. Choosing again replaces the copy atomically. A copy cut by a crash or power loss leaves the old picture, and its leftovers are deleted at the next start. A damaged stored copy shows nowhere; its row says "could not be shown" and offers Remove. A cloud file in the picker is downloaded by its provider, not by the app, which has no network permission.
 
 ## 10. Gate screens
 
@@ -1552,12 +1663,24 @@ Running operations, restore phases and outcomes are not part of it: the maintena
 
 ### 10.1 Common rules
 
-- No gate screen shows note-derived data: no previews, names, counts or dates (DEC-66). The only dynamic texts are the app's own messages, system biometric error strings and the backoff countdown.
+- No gate screen shows note-derived data: no previews, names, counts or dates (DEC-66). The lock, password and Forgot password screens and the opening moment after them may show the user's before-unlock picture (DEC-118, below), which is the user's decoration, not note data. The only dynamic texts are the app's own messages, system biometric error strings and the backoff countdown.
 - Layout: a centered column, at most 400 dp wide, padded by the safe-drawing insets and scrollable, so it works at 200 % font and in landscape. Top to bottom: the app logo (`R.drawable.ic_app_logo`, a resource alias of the vector `ic_launcher_foreground`, 72 dp, or 96 dp on the lock screen (section 10.4), decorative; in Ark and Doro tinted with the theme's `primary` (`ThemeAccents.logoTint`, `ColorFilter.tint`), in Default drawn in its own `#6750A4` (DEC-117 (6)); test tag `gate_logo`; the box is the 108 dp adaptive foreground with its safe-zone padding, so the glyph looks smaller than the box), or on the Corrupt, KeyUnavailable and open-error screens their error icon instead (sections 10.5, 10.7: 48 dp, `error` color, decorative), the title (`headlineSmall`, a heading), the body (`bodyLarge`), controls, then secondary actions.
 - The root sets `paneTitle` to the screen title.
 - Messages are inline texts or dialogs; gate screens have no snackbar host.
-- System Back on a gate screen is not intercepted, except on the Forgot password screen (section 10.3) and on the maintenance screen (section 10.6), which consume it with `BackHandler(enabled = true)` like the overlay. Uncaught, Back moves the task to the background on API 31+ and finishes `MainActivity` on API 28–30 ([architecture.md § Back behavior](architecture.md#back-behavior)); `SessionGate` is application-scoped, so reopening the app shows the same gate state.
+- System Back on a gate screen is not intercepted, except on the Forgot password screen (section 10.3) and on the maintenance screen (section 10.6), which consume it with `BackHandler(enabled = true)` like the overlay. Uncaught, Back moves the task to the background on API 32+, and on API 31 when the task was started from `MainActivity` directly; it finishes `MainActivity` on API 28–30 and, on API 31, for a task started from a launcher alias (DEC-119; architecture.md § Back behavior) ([architecture.md § Back behavior](architecture.md#back-behavior)); `SessionGate` is application-scoped, so reopening the app shows the same gate state.
 - Overlay hiding on API 31+ is not done by the gate screens: `MainActivity` applies it from the window policy, which hides overlays in every gate state except `Ready` and `Maintenance` with origin `Ready` ([security.md § 9.4](security.md#94-task-hijacking-and-overlays), [architecture.md § Dependency injection](architecture.md#dependency-injection)). Security dialogs also set it on their own windows (section 8.1).
+- **Before-unlock picture** (DEC-118 (6)). `DoroRoot` draws it behind `GateScreen` while `showsBeforePicture(gate, previous)` is true and its bitmap is held; gate screens never read it, they only see `LocalGatePicture` (true while it is drawn).
+
+  | Gate state | Picture |
+  |---|---|
+  | `NeedsPassword` (every password-screen variant) | yes |
+  | `Locked`, any resume, with or without a password entry | yes, except over a running fingerprint reset (its progress screen) |
+  | `Opening`, `viaPassword` (busy password screen) | yes |
+  | `Opening`, plain, right after a screen that showed it (`previous`) | yes |
+  | `Opening` after `Starting`, a progress or an error screen; `viaReset`; `transientError` (the open error) | no |
+  | `Starting`, `Maintenance`, `Corrupt`, `KeyUnavailable` | no |
+
+  The picture fills the window inside the system-bar insets (`windowInsetsPadding(WindowInsets.systemBars)`), center-cropped, at full strength, with no semantics (tag `gate_picture`); behind the bars the theme's `background` stays. With the picture, the logo, title, body, field, buttons and messages sit on one opaque panel, `GatePanel` (an M3 `Surface` in `surface` with `shapes.extraLarge`, tag `gate_panel`), inside the same 400 dp column with a 16 dp margin, 16 dp padding, the 24 dp top spacer and 12 dp spacing; the root is transparent with `contentColor` `onSurface`. At 200 % font the panel scrolls over the fixed picture. A picture that arrives after its screen shows fades in over 200 ms (the lock screen of a cold start; a lock raised after the 10-minute exemption expired). Without a picture every gate screen looks exactly as before. Dialogs (Erase, fingerprint reset, failure dialogs) appear over it as before.
 
 | Gate state | Screen |
 |---|---|
@@ -1627,6 +1750,7 @@ In `PASSWORD` mode with the lock on, a usable fingerprint and a valid slot, the 
 - Key-store variant, way back to the fingerprint (DEC-86): the user may make the fingerprint usable again outside the app (the sensor works again, a lockout ends, a fingerprint is enrolled). Whenever the screen is shown again after the app was in the background (process ON_START), `AppLockController` checks the fingerprint route again and the gate state carries the answer (`FingerprintRechecked`, section 10.1). As soon as fingerprint unlock is usable, "Use fingerprint" appears below "Unlock", announced once (section 12.3); it leads to the fingerprint prompt like any "Use fingerprint" (T51, T52), and a successful touch opens or unlocks the app with the kekBroken notice in the shell (section 2.4). If a later return finds it unusable again, the button disappears without an announcement. The key-store line stays as long as the screen is shown. "Forgot password?" then also offers the fingerprint reset, because the Forgot password screen asks `fingerprintUnlockAvailable()` when it opens (section 10.3).
 - A correct password on this screen, or on any password screen after a Keystore failure, proves that the key store works again: the gate clears the kekBroken notice (section 2.4) and the reminder applies again from then on (DEC-86). A successful fingerprint reset does the same.
 - In `NeedsPassword` the screen composes the maintenance status host (section 8.12): a failed erase returns the gate to `NeedsPassword`, and its "Erase failed" dialog appears here or on the Forgot password screen. Over a `Locked` gate the password screen composes the host in lock mode (section 8.12): it shows only the failure dialogs of a fingerprint reset or an Erase, and every other status waits for the unlock.
+- With a before-unlock picture its content sits on the panel over the picture (section 10.1).
 
 ### 10.3 Forgot password screen (DEC-63)
 
@@ -1646,6 +1770,7 @@ In `PASSWORD` mode with the lock on, a usable fingerprint and a valid slot, the 
 - In `NeedsPassword` the screen composes the maintenance status host (section 8.12), which shows a failed erase and a failed fingerprint reset. Over a `Locked` gate it composes the host in lock mode (section 8.12), which shows the same two kinds of failure dialog and nothing else.
 - While the erase runs: from `NeedsPassword` the app shows the maintenance screen "Erasing all data…" (section 10.6). From `Locked(Ready)` or `Locked(Corrupt)` the gate is a fresh `Locked(Maintenance(Erase, …))` (architecture.md T12): the lock screen of section 10.4 with the prompt without a key (section 8.11), and after an unlock the same maintenance screen; an Erase never shows the shell (section 10.6). Afterwards the app lands in the first-run state: an empty, unencrypted database on the All tab, with Restore available in Settings.
 - While a fingerprint reset runs, from either origin, the app shows the maintenance screen "Updating encryption…" (section 10.6) and continues as section 8.15 steps 5 to 7 describe. From `Locked(Ready)` the gate is `Locked(Maintenance(KeyChange, Ready, resetFrom))` meanwhile (architecture.md T12), which renders that same progress screen: no lock screen, no password screen and no prompt, because the reset counts as the unlock (DEC-63; `lockScreenOf` = `Other`, T10 and T46 do not apply).
+- With a before-unlock picture the Scaffold is transparent, the top bar stays opaque, and the content sits on the panel (section 10.1).
 
 ### 10.4 Lock screen
 
@@ -1666,6 +1791,7 @@ Shown in `Locked` with `password == null`, whatever the `resume` state (DEC-65, 
 - In `PASSWORD` mode, when the fingerprint cannot be used at prompt time (the cases that start the device-credential fallback in `PLAIN` and `DEVICE` mode, a slot found invalidated or missing, or the 14-day reminder due), `AppLockController` raises `PasswordRequired` at once and the password screen replaces the lock screen ([architecture.md § AppLockController and BiometricGateway](architecture.md#applockcontroller-and-biometricgateway), [security.md § 7.4](security.md#74-unlock-route-and-error-mapping)), with the `FingerprintChanged` reason line when the slot was invalidated and the `Reminder` line when the reminder is due. The device credential is never offered in `PASSWORD` mode (DEC-65), except on the `PromptWithoutKey` lock screens of the previous bullet, where no data is readable (DEC-86, security.md § 7.5).
 - In `PASSWORD` mode the lock screen also follows a password unlock that failed in the Keystore layer while the biometric slot was live (DEC-86; architecture.md T59 at cold start, T60 over an open database): the automatic prompt asks for the fingerprint through the slot, also when the 14-day reminder is due, because `AppLockController` ignores the reminder while the failure is on record (until a successful password unlock or fingerprint reset clears it, or the process ends, DEC-86). If the fingerprint cannot be used at that moment, the password screen returns: with the key-store line of section 10.2 (`reason = KeyStoreFailed`) when no strong biometric is usable while the slot is still live, with the `FingerprintChanged` line when the slot was found invalidated.
 - The biometric prompt, the device-credential prompt and the API 28–29 confirm-credential screen are system UI with the titles of section 8.11.
+- With a before-unlock picture its content sits on the panel over the picture (section 10.1).
 
 ### 10.5 Opening
 
@@ -1674,6 +1800,8 @@ Shown in `Locked` with `password == null`, whatever the `resume` state (DEC-65, 
 | Plain, without error (also `viaSlot`, and `viaReset` after a fingerprint reset from `NeedsPassword`, architecture.md T55) | Blank `surface`; after 500 ms a centered `CircularProgressIndicator` with content description "Loading" (`a11y_loading`) |
 | `viaPassword` | The password screen, busy (section 10.2) |
 | `transientError` | Open error screen: `ic_error` in `error` color, title "The database could not be opened" (`gate_open_error_title`), body "Something prevented opening your data, for example full storage, or the app was replaced by an older version. Your data was not changed. Free up space or install the latest version, then try again." (`gate_open_error_body`; an app downgrade, `user_version` above the app's, lands here too, [db-lifecycle.md § Failure classification](db-lifecycle.md#failure-classification)), filled `Button` "Try again" (`action_try_again`), which dispatches `Retry` (architecture.md T20) |
+
+The plain opening moment shows the before-unlock picture only right after a lock or password screen, with its delayed progress indicator on a centered 96 dp panel after 500 ms; the open error (`transientError`) never shows it.
 
 ### 10.6 Maintenance overlay and screen
 
@@ -1726,7 +1854,7 @@ Shown in `Locked` with `password == null`, whatever the `resume` state (DEC-65, 
 
 Every user-visible text of the app. Rules (DEC-55):
 - All texts live in `res/values/strings.xml` (strings and `<plurals>`); English only in v1. Composables never contain literal text, and counts always use plurals (`pluralStringResource`). Separators that appear between user data (", ", " · ", " – ") are resources too, so a later translation is resource-only.
-- "Source" says where a text is fixed: "verbatim §n" or "verbatim DEC-nn" texts must stay exactly as written (testing.md I-34 asserts them as literals); "DEC-nn" texts implement a decision whose exact wording is set here; "design" texts are this document's choice. Tests copy literals from this table (testing.md § 1).
+- "Source" says where a text is fixed: "verbatim §n" or "verbatim DEC-nn" texts must stay exactly as written (testing.md I-34 asserts them as literals; the two outline formats of section 11.6 are pinned on the JVM by testing.md I-84); "DEC-nn" texts implement a decision whose exact wording is set here; "design" texts are this document's choice. Tests copy literals from this table (testing.md § 1).
 - XML escaping: write `\'` for an apostrophe and `\"` for a double quote; "…" is the single character U+2026, "–" is U+2013, "·" is U+00B7.
 - In plurals, the `one` item also uses `%d` (or `%1$d`), never a hard-coded "1". The one exception is `impact_none_orphaned` and `impact_all_orphaned` (section 11.8), whose `one` items say "That note": they carry `tools:ignore="ImpliedQuantity"`, and a translation may use its `one` form only where the number is exactly 1.
 - A text that starts or ends with a space is wrapped in double quotes in XML so the space is kept, for example `<string name="names_separator">", "</string>`.
@@ -1886,6 +2014,33 @@ Every user-visible text of the app. Rules (DEC-55):
 | `content_truncated` | Notes are limited to 200,000 characters. The text was cut at that limit. | Snackbar on truncation at the character limit | DEC-24 |
 | `content_lines_truncated` | Notes are limited to 100,000 lines. The text was cut at that limit. | Snackbar on truncation at the line limit | DEC-24, Q14 |
 | `editor_save_failed` | The note could not be saved. %1$s | Snackbar when a save on leave fails; argument: the `AppError` text | design |
+| `menu_use_template` | Use template… | Editor ⋮ menu, new notes (section 6.2) | DEC-120 |
+| `template_dialog_title` | Choose a template | Template dialog title (section 8.21) | DEC-120 |
+| `template_title_line` | "%1$s – " (quoted for the edge space; U+2013) | Line 1 of a template's outline | verbatim DEC-120 (2)(c) |
+| `template_label_line` | "%1$s: " (quoted for the edge space) | Each label line of an outline | DEC-120 |
+| `template_name_one_on_one` | 1:1 | Template dialog option; outline line 1 | verbatim DEC-120 (2)(a) |
+| `template_name_meeting` | Meeting | as above | verbatim DEC-120 (2)(a) |
+| `template_name_interview` | Interview | as above | verbatim DEC-120 (2)(a) |
+| `template_name_analysis` | Analysis | as above | verbatim DEC-120 (2)(a) |
+| `template_name_decision` | Decision | as above | verbatim DEC-120 (2)(a) |
+| `template_name_risk` | Risk | as above | verbatim DEC-120 (2)(a) |
+| `template_label_agreed` | Agreed | Template dialog labels; outline lines | verbatim DEC-120 (2)(a) |
+| `template_label_follow_up` | Follow-up | as above | verbatim DEC-120 (2)(a) |
+| `template_label_topics` | Topics | as above | verbatim DEC-120 (2)(a) |
+| `template_label_outcomes` | Outcomes | as above | verbatim DEC-120 (2)(a) |
+| `template_label_actions` | Actions | as above (Meeting and Interview) | verbatim DEC-120 (2)(a) |
+| `template_label_purpose` | Purpose | as above | verbatim DEC-120 (2)(a) |
+| `template_label_key_points` | Key points | as above | verbatim DEC-120 (2)(a) |
+| `template_label_questions` | Questions | as above | verbatim DEC-120 (2)(a) |
+| `template_label_recommendation` | Recommendation | as above | verbatim DEC-120 (2)(a) |
+| `template_label_summary` | Summary | as above | verbatim DEC-120 (2)(a) |
+| `template_label_evidence` | Evidence | as above | verbatim DEC-120 (2)(a) |
+| `template_label_decided` | Decided | as above | verbatim DEC-120 (2)(a) |
+| `template_label_context` | Context | as above | verbatim DEC-120 (2)(a) |
+| `template_label_options` | Options | as above | verbatim DEC-120 (2)(a) |
+| `template_label_mitigation` | Mitigation | as above | verbatim DEC-120 (2)(a) |
+| `template_label_impact` | Impact | as above | verbatim DEC-120 (2)(a) |
+| `template_label_likelihood` | Likelihood | as above | verbatim DEC-120 (2)(a) |
 
 ### 11.7 EntityPicker
 
@@ -1981,6 +2136,30 @@ In `picker_entity_meta` the separator " · " is part of the resource; `%2$s` is 
 | `theme_default` | Default | Theme row and dialog | DEC-117 |
 | `theme_ark` | Ark | Theme row and dialog | DEC-117 |
 | `theme_doro` | Doro | Theme row and dialog | DEC-117 |
+| `picture_before_title` | Picture before unlock | Settings row 11 | DEC-118 |
+| `picture_after_title` | Picture after unlock | Settings row 12 | DEC-118 |
+| `picture_none` | No picture | Picture rows, state line | DEC-118 |
+| `picture_chosen` | Your picture | Picture rows, state line | DEC-118 |
+| `picture_copying` | Copying the picture… | Picture row of the slot in work | DEC-118 |
+| `picture_unreadable` | The picture could not be shown. Choose it again or remove it. | Picture rows, state line | DEC-118 |
+| `picture_before_summary` | Shows on the lock and password screens, which appear only with the biometric lock or a startup password. Anyone holding the phone sees it there. | Row 11 | DEC-118 |
+| `picture_after_summary` | Shows faintly behind the lists of the five tabs. | Row 12 | DEC-118 |
+| `picture_storage_note` | Kept on this phone without the app's encryption, and not in backups. | Rows 11 and 12 | DEC-118 |
+| `action_choose_picture` | Choose | Picture rows, button | DEC-118 |
+| `action_remove_picture` | Remove | Picture rows, button | DEC-118 |
+| `a11y_choose_picture_before` | Choose the picture before unlock | Content description, row 11 | DEC-118 |
+| `a11y_remove_picture_before` | Remove the picture before unlock | Content description, row 11 | DEC-118 |
+| `a11y_choose_picture_after` | Choose the picture after unlock | Content description, row 12 | DEC-118 |
+| `a11y_remove_picture_after` | Remove the picture after unlock | Content description, row 12 | DEC-118 |
+| `picture_set` | Picture set | Snackbar (Short) | DEC-118 |
+| `picture_removed` | Picture removed | Snackbar (Short) | DEC-118 |
+| `app_icon_title` | App icon | Settings row 13; app icon dialog title | DEC-119 |
+| `app_icon_default` | Default | Row 13, app icon dialog, confirmation | DEC-119 |
+| `app_icon_doro` | Doro | Row 13, app icon dialog, confirmation | DEC-119 |
+| `app_icon_confirm_title` | Change the app icon? | Confirmation title | DEC-119 |
+| `app_icon_confirm_body` | The app closes to change its icon. Open it again from the new icon; it can take a few seconds to appear, and your home screen may put it in another place. | Confirmation body | DEC-119 |
+| `app_icon_confirm` | Change and close | Confirmation button | DEC-119 |
+| `app_icon_failed` | The app icon could not be changed. | Snackbar (Long, error) | DEC-119 |
 | `about_version_title` | Version | Settings row | design |
 | `open_source_notices` | Open-source notices | Settings row; notices title | design |
 | `open_source_notices_summary` | Licenses of the libraries in this app, including SQLCipher | Settings row | design |
@@ -2131,7 +2310,7 @@ In `picker_entity_meta` the separator " · " is part of the resource; `%2$s` is 
 | `forgot_body` | The password cannot be recovered or reset, and without it the data in this app cannot be opened.\n\nYou can erase all data and start over. Afterwards you can restore a backup from Settings; an encrypted backup needs the password it was made with. | Forgot password screen, fingerprint unlock not available, and over `Locked(Corrupt)` | §8, DEC-63 |
 | `action_erase_start_over` | Erase all data and start over | Forgot password screen, every variant | verbatim DEC-63 |
 | `erase_title` | Erase all data? | Erase confirmation | DEC-63 |
-| `erase_body` | All notes, people and projects, the encryption key and the security settings will be deleted from this device. This cannot be undone. | Erase confirmation | DEC-63 |
+| `erase_body` | All notes, people and projects, the encryption key and the security settings will be deleted from this device. The theme, the app icon and any background pictures stay; you can remove the pictures in Settings afterwards. This cannot be undone. | Erase confirmation | DEC-63, DEC-118, DEC-119 |
 | `erase_prompt` | Type %1$s to confirm | Erase confirmation field label | DEC-63 |
 | `erase_word` | ERASE | The word to type | DEC-63 |
 | `action_erase` | Erase all data | Erase confirmation | DEC-63 |
@@ -2175,6 +2354,9 @@ In `picker_entity_meta` the separator " · " is part of the resource; `%2$s` is 
 | `InvalidInput(rule)`: acknowledgement missing | `error_ack_missing` | Confirm that you understand the password cannot be recovered. |
 | `InvalidInput(rule)`: blank person or project name | `error_blank_name` | Enter a name. |
 | `InvalidBackup(reason)` | per category | Section 8.7 |
+| `InvalidPicture(TooLarge)` | `picture_error_too_large` | This picture is too large. Choose one under 64 MB and 100 megapixels. |
+| `InvalidPicture(NotAPicture)` | `picture_error_not_picture` | This file could not be read as a picture. |
+| `InvalidPicture(UnsupportedFormat)` | `picture_error_format` | This file cannot be used. Choose a JPEG or PNG picture that is not animated. |
 | `StorageFull` | `error_storage_full` | Not enough free storage, so nothing was changed. Free up some space and try again. |
 | `FileAccess` | `error_file_access` | The file could not be read or written. Try again, or choose another location. |
 | `KeyUnavailable` | `error_key_unavailable` | The encryption key could not be accessed, so nothing was changed. Try again later. |
@@ -2238,6 +2420,10 @@ TalkBack visits the row node first and then its checkbox, so the checkbox is alw
 | Backup and restore rows | Accessible names "Backup all data" and "Restore from backup" (verbatim §4) |
 | Theme row (section 9.1) | One `clickable(role = Button)` node: "Theme" and the stored theme's name |
 | Theme dialog (section 8.19) | The title is a heading (`DialogTitle`); the three options are in a `selectableGroup`, each one `selectable` node with `Role.RadioButton`, named by its text, with its selected state; "Cancel" is a button |
+| Settings picture rows (section 9.9) | The row's texts are one merged node; "Choose" and "Remove" are separate buttons named by `a11y_choose_picture_*` and `a11y_remove_picture_*`; both pictures (gate and lists) are silent, with no semantics |
+| Settings "App icon" row and its dialogs (section 8.20) | The row is one Button node (headline and supporting text: "App icon, Default"); the options are RadioButton nodes with their name and state, the previews decorative; both titles are headings; the confirmation's buttons expose their disabled state while busy |
+| Editor overflow "Use template…" (DEC-120) | The visible text is the name; the disabled state is exposed while the text is neither blank nor the untouched outline |
+| Template dialog (section 8.21) | The title is a heading; each option is one merged clickable node with `Role.Button`, named by its name and labels; "Cancel" is a button |
 | Password fields | `OutlinedSecureTextField` exposes `SemanticsProperties.Password` (testing.md L-25); the show/hide button has its own description |
 | "Use password" (lock screen), "Use fingerprint" (password screen) | `TextButton`s whose visible label is the accessible name; at least 48 dp high. They follow the primary "Unlock" button in reading and focus order |
 | Password screen reason line | Plain text in reading order between the body and the field; not a live region, because it is fixed while the screen is shown. The field takes input focus when the screen appears, so a TalkBack user might skip the line: the screen therefore announces it once through `Announcer` when it appears with a `reason` other than `None` (section 12.3) |
@@ -2298,11 +2484,12 @@ Layouts hold at 200 % font scale, including Android 14+ non-linear scaling (DEC-
 
 - Text uses M3 color roles on their matching surfaces (`onSurface`, `onSurfaceVariant`, `onPrimary`, `onPrimaryContainer`, `onSecondaryContainer`, `error`, and in Ark and Doro the today accent `tertiary`), which meet 4.5:1 in the baseline, dynamic, Ark and Doro schemes. For the four fixed schemes and the baseline, testing.md I-71 checks every text role on each of the ten surface roles and every on-role on its role at 4.5:1, outlines and the selection and today marks at 3:1, and the system bar icons at 4.5:1 against the colors behind the bars (DEC-117 (3)); the text-selection highlight and the state fills are exempt, as in the baseline, because the selection is transient and a non-color cue in the table above carries each state. Enabled text never gets an extra alpha.
 - In Doro's dark scheme `primary` and `error` are both light pinks (dE2000 13.7): "Overdue" keeps its word and `ic_error`, and destructive buttons (section 8.1) their words, so no meaning rests on that hue (DEC-117 (3); testing.md M-33 (c)).
+- Over the after-unlock picture, list text keeps 4.5:1 and outlines 3:1 through `veilAlphaOf` (DEC-118 (7), testing.md I-77); gate text sits on the opaque panel over the before-unlock picture.
 
 ### 12.7 Focus and keyboard
 
 - Default Compose focus order (reading order). With a hardware keyboard, Tab and arrow keys reach every control; Enter activates rows and buttons; Space toggles checkboxes and switches.
-- Automatic focus only in four places: the content field of a new note (section 6.3), the password field (section 10.2, every variant, also when the screen is reached through "Use password"), the search field when the search bar opens (section 3.3) and the rename field when "Rename…" opens its dialog, once: not again after a rotation, a process death or an unlock (section 8.17).
+- Automatic focus only in five places: the content field of a new note (section 6.3), the password field (section 10.2, every variant, also when the screen is reached through "Use password"), the search field when the search bar opens (section 3.3), the content field again after a pick in the template dialog (section 6.15), once, and never after its editor stopped or left composition, and the rename field when "Rename…" opens its dialog, once: not again after a rotation, a process death or an unlock (section 8.17).
 
 ### 12.8 Test tags
 
@@ -2332,8 +2519,13 @@ UI tests find nodes by these `Modifier.testTag` values; texts are asserted as li
 | `action_settings` | The Settings action of a perspective's top app bar (section 2.2) |
 | `entity_menu`, `rename_field` | The overflow button of Individual and Project while an entity is shown (section 4.2), and the field of the rename dialog (section 8.17) |
 | `settings_list` | The scrolling column of the Settings screen |
-| `settings_backup`, `settings_share`, `settings_restore`, `settings_encryption`, `settings_password_set`, `settings_password_change`, `settings_password_remove`, `settings_biometric`, `settings_screenshot`, `settings_encrypt_backups`, `settings_theme`, `settings_notices` | Settings rows 1–3, 5–10 and 12 (section 9.1) |
+| `settings_backup`, `settings_share`, `settings_restore`, `settings_encryption`, `settings_password_set`, `settings_password_change`, `settings_password_remove`, `settings_biometric`, `settings_screenshot`, `settings_encrypt_backups`, `settings_theme`, `settings_picture_before`, `settings_picture_after`, `settings_app_icon`, `settings_notices` | Settings rows 1–3, 5–13 and 15 (section 9.1) |
 | `theme_dialog`, `theme_option_Default`, `theme_option_Ark`, `theme_option_Doro` | The theme dialog and its options (section 8.19) |
+| `picture_choose_before`, `picture_remove_before`, `picture_choose_after`, `picture_remove_after` | The buttons of the picture rows (section 9.9) |
+| `gate_picture`, `gate_panel` | The before-unlock picture and the gate panel over it (section 10.1) |
+| `list_picture` | The after-unlock picture behind a tab's list (section 3.1) |
+| `app_icon_dialog`, `app_icon_option_Default`, `app_icon_option_Doro`, `app_icon_confirm_dialog`, `app_icon_confirm` | The app icon dialog, its options, the confirmation and its "Change and close" (section 8.20) |
+| `template_dialog`, `template_option_OneOnOne`, `template_option_Meeting`, `template_option_Interview`, `template_option_Analysis`, `template_option_Decision`, `template_option_Risk` | The template dialog and its options (section 8.21) |
 | `gate_logo` | The gate screens' logo (section 10.1) |
 | `settings_enroll`, `settings_no_screen_lock` | "Set up" of the enroll hint (section 9.4); the no-screen-lock card (section 9.3) |
 | `backup_plain_warning`, `backup_password_dialog`, `key_change_dialog` | The dialogs of sections 8.5, 8.6 and 8.8 |
@@ -2441,6 +2633,7 @@ fun colorSchemeOf(theme: AppTheme, dark: Boolean, dynamic: (() -> ColorScheme)?)
 - The create button and snackbars stay above the navigation bar and the gesture area; lists add bottom content padding so the last row scrolls clear of the button (section 2.3).
 - The keyboard: `adjustResize` plus `imePadding()` in the editor (section 6.13); note lists and picker lists both apply `Modifier.imePadding()` to the list area, after `consumeWindowInsets(innerPadding)`, so every row can be scrolled above the keyboard (with the search field focused, the last rows would otherwise sit behind it); Compose dialogs keep their default handling.
 - Landscape and display cutouts: content stays inside the safe-drawing insets. Verify at setup: whether `ScaffoldDefaults.contentWindowInsets` and `TopAppBarDefaults.windowInsets` of the pinned material3 include `WindowInsets.displayCutout`. If they do not, every Scaffold passes `contentWindowInsets = WindowInsets.safeDrawing` (with the same navigation-bar exclusion as above) and every `TopAppBar` passes `windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)`. Test in landscape on the test phone (DEC-15; an emulator with a corner or side cutout is optional).
+- The before-unlock picture stays inside the system-bar insets, so the bars keep `background` and testing.md I-71's bar rule holds (DEC-118 (6)).
 
 ### 13.4 Adaptive layout
 
@@ -2467,7 +2660,7 @@ fun colorSchemeOf(theme: AppTheme, dark: Boolean, dynamic: (() -> ColorScheme)?)
 | `ic_check_circle_filled`, `ic_radio_button_unchecked` | Selection marks |
 | `ic_select_all`, `ic_add_link`, `ic_edit_calendar`, `ic_delete` | Selection mode |
 | `ic_chevron_left`, `ic_chevron_right`, `ic_date_range` | `MonthGrid` and Calendar header |
-| `ic_save`, `ic_share`, `ic_restore`, `ic_warning`, `ic_lock`, `ic_password`, `ic_fingerprint`, `ic_screenshot_monitor`, `ic_enhanced_encryption`, `ic_info`, `ic_description`, `ic_palette` | Settings rows (`ic_palette`: the Theme row, DEC-117; path data written offline, visual check in SPEC T23) |
+| `ic_save`, `ic_share`, `ic_restore`, `ic_warning`, `ic_lock`, `ic_password`, `ic_fingerprint`, `ic_screenshot_monitor`, `ic_enhanced_encryption`, `ic_info`, `ic_description`, `ic_palette`, `ic_screen_lock_portrait`, `ic_wallpaper`, `ic_apps` | Settings rows (`ic_palette`: the Theme row, DEC-117; `ic_screen_lock_portrait` and `ic_wallpaper`: the picture rows, DEC-118; `ic_apps`: the App icon row, DEC-119; path data written offline, visual checks in SPEC T23 for `ic_palette` and T49 for the other three) |
 | `ic_key_off` | KeyUnavailable screen |
 | `ic_visibility`, `ic_visibility_off` | Show / hide toggle of `PasswordField` (section 8.1) |
 
@@ -2478,11 +2671,14 @@ fun colorSchemeOf(theme: AppTheme, dark: Boolean, dynamic: (() -> ColorScheme)?)
 | Where | Attribute | Value |
 |---|---|---|
 | `<application>` | `android:label` | `@string/app_name` |
-| `<application>` | `android:icon`, `android:roundIcon` | `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round` |
+| `<application>` | `android:icon`, `android:roundIcon` | `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round` (Settings › Apps; unchanged by the App icon setting) |
+| `<application>` | `android:resetEnabledSettingsOnAppDataCleared` | `true` (API 33; DEC-119 (3)) |
 | `<activity .MainActivity>` | `android:theme` | `@style/Theme.Doro.Starting` |
-| `<activity .MainActivity>` | `android:windowSoftInputMode` | `adjustResize` (section 6.13) |
+| `<activity .MainActivity>` | `android:windowSoftInputMode` | `adjustResize` (section 6.13); no intent filter (DEC-119) |
+| `<activity-alias .LauncherDefault>` | `android:icon`, `android:roundIcon`, `android:enabled` | `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round`, `true` |
+| `<activity-alias .LauncherDoro>` | `android:icon`, `android:roundIcon`, `android:enabled` | `@mipmap/ic_launcher_doro`, `@mipmap/ic_launcher_doro_round`, `false` |
 
-- Launcher icon: an adaptive icon (`res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`; minSdk 28 needs no bitmap fallbacks) with `@drawable/ic_launcher_foreground` (a vector), `@color/ic_launcher_background` and a `<monochrome>` layer `@drawable/ic_launcher_monochrome` for themed icons on API 33+. Until the owner supplies artwork, the foreground is the Material Symbols `sticky_note_2` glyph on the baseline primary color. `R.drawable.ic_app_logo` (gate screens, splash) is the same glyph. The themes leave the launcher icon unchanged (FF-18); the gate screens tint the logo in Ark and Doro (section 10.1).
+- Launcher icon: an adaptive icon (`res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`; minSdk 28 needs no bitmap fallbacks) with `@drawable/ic_launcher_foreground` (a vector), `@color/ic_launcher_background` and a `<monochrome>` layer `@drawable/ic_launcher_monochrome` for themed icons on API 33+. Until the owner supplies artwork, the foreground is the Material Symbols `sticky_note_2` glyph on the baseline primary color. `R.drawable.ic_app_logo` (gate screens, splash) is the same glyph. The themes leave the launcher icon unchanged; the App icon setting (DEC-119, section 8.20) chooses it: the launcher entries are the two aliases of DEC-119 (3), one enabled at a time. The Doro icon is an adaptive icon (`mipmap-anydpi/ic_launcher_doro.xml` and `_round`): background `@color/ic_launcher_doro_background` `#FFFFFF`, foreground and monochrome PNG layers at mdpi to xxxhdpi cut from `docs/images/doro.png` (the source square (−84, −40)–(756, 800); generator `dev/icons/make_doro_icon.py`), built in for the owner's phone only and never published (DEC-119 (7)). The gate screens tint the logo in Ark and Doro (section 10.1).
 - `Theme.Doro.Starting`: parent `Theme.SplashScreen` (core-splashscreen), `windowSplashScreenBackground` = `@color/window_background`, `windowSplashScreenAnimatedIcon` = `@drawable/ic_launcher_foreground`, `postSplashScreenTheme` = `@style/Theme.Doro`. It stays the manifest's launch theme in every theme (DEC-117 (5)).
 - `Theme.Doro.Starting.Ark` and `Theme.Doro.Starting.Doro` (DEC-117 (5)): parent `Theme.Doro.Starting`; `windowSplashScreenBackground` = `@color/ark_background` or `@color/doro_background`; `windowSplashScreenAnimatedIcon` = `@drawable/ic_splash_ark` or `@drawable/ic_splash_doro`. They are not in the manifest. On API 31+ `applyAppearance` passes the chosen one to `SplashScreen.setSplashScreenTheme` (0, `Resources.ID_NULL`, for Default: back to the manifest theme) for the first theme value of each process and on every change, and the system shows it from the next start; core-splashscreen 1.2.0 maps the platform's `android:windowSplashScreen*` attributes to these on v31. The system keeps the style by name, so the two names never change; testing.md L-57 checks them on the release-configured `qa` build.
 - `ic_splash_ark` and `ic_splash_doro`: `ic_launcher_foreground` with `android:fillColor` `@color/ark_primary` or `@color/doro_primary` (testing.md I-74).
@@ -2503,10 +2699,10 @@ Cold start per API level (DEC-117 (4), (5)):
 - List rows move with `Modifier.animateItem()` (section 3.9). A list that moves to a note just created jumps there without animation, and a newly chosen primary's list starts at its top without one (section 3.11); the tab re-tap scroll animates (section 2.1). Sheets, dialogs, menus and the snackbar use their M3 defaults.
 - No custom animation is longer than 300 ms. The system "Remove animations" setting is honored automatically (animator duration scale 0).
 
-### 13.8 Optional background image (later)
+### 13.8 Background pictures (DEC-118)
 
-Not part of v1 (spec "Optional Visual Polish"). If it is added:
-- It is decorative only: drawn behind the note lists, never behind the editor's text, the gate screens or dialogs, and with no semantics.
-- A `surface` scrim at an alpha of at least 0.85 lies between the image and any content, so text keeps a contrast of at least 4.5:1 against the scrim in light and dark theme; it is checked with the darkest and the lightest region of the image.
-- A bundled image comes from `assets/`. A user-picked image is copied through `OpenDocument("image/*")` into app-private storage and decoded off the main thread, downsampled to the window size; no URI is stored in `SettingsStore` ([security.md § 2](security.md#2-security-settings)), and the copy is excluded from backups like all app data (DEC-69).
-- It is off by default, and screenshot protection covers it like everything else in the window (DEC-67).
+FF-17, designed 2026-11-29 (DEC-118) and built by SPEC T41–T43, replaces the spec's "Optional Visual Polish" plan (SP-2).
+- Two pictures, each chosen or removed by the user in Settings (section 9.9); the app ships none (the owner's answer (e)). The before-unlock picture shows on the lock, password and Forgot password screens and the opening moment after them, at full strength behind an opaque panel (section 10.1); the after-unlock picture shows behind the lists of the five tabs (section 3.1).
+- Both are decorative only, with no semantics, and never drawn behind the editor, Settings, the full-screen pickers or dialogs.
+- The veil is the list Scaffold's own `background`, drawn over the picture at `veilAlphaOf(colorScheme)`: 0.88 in light and 0.85 in dark (the picture at 12 % and 15 %), rising in 0.01 steps only when a text role would fall below 4.5:1 or `outline` below 3:1 over the picture's black or white extremes (testing.md I-77). Unselected rows become transparent; everything else stays opaque.
+- The copies live in `noBackupFilesDir/pictures/`, screen-sized and without metadata, outside the encrypted database; they never leave the device (DEC-69), and no URI or name is stored in `SettingsStore` ([security.md § 2](security.md#2-security-settings)). Screenshot protection covers them like everything else in the window (DEC-67).
