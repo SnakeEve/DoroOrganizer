@@ -4,6 +4,7 @@ import com.doro.organizer.core.password.PasswordCheck
 import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.result.AppResult
 import com.doro.organizer.core.result.InputRule
+import com.doro.organizer.core.result.PictureRejection
 import com.doro.organizer.data.CreatedIds
 import com.doro.organizer.data.ExclusiveScope
 import com.doro.organizer.data.OpenFailureKind
@@ -45,7 +46,12 @@ import com.doro.organizer.model.NoteFilter
 import com.doro.organizer.model.NoteQuery
 import com.doro.organizer.model.NoteRow
 import com.doro.organizer.model.Perspective
+import com.doro.organizer.model.PictureSlot
 import com.doro.organizer.model.SaveResult
+import com.doro.organizer.pictures.PictureSlotState
+import com.doro.organizer.pictures.PictureStatus
+import com.doro.organizer.pictures.Pictures
+import com.doro.organizer.pictures.PixelSize
 import com.doro.organizer.security.BioSlot
 import com.doro.organizer.security.Kdf
 import com.doro.organizer.security.KeyFailure
@@ -552,6 +558,32 @@ class RedactionTest {
         assertEquals(
             listOf("DraftFields(noteId=4)", "Baseline(date=20774)", "Plain(DeleteImpact(Person, id=8, n=1, m=0))"),
             listOf(fields, baseline, dialog).map { it.toString() },
+        )
+    }
+
+    /**
+     * L-58 (a) (DEC-118 (9)): the picture types print statuses, sizes and the busy slot only, never a picture, a Uri or
+     * a name. None of them holds a text field to plant [SENTINEL] in; `ExternalResult` with a picture kind is
+     * `RedactionUriTest`'s, which needs a Uri.
+     */
+    @Test
+    fun pictureTypes_printStatusesAndSizesOnly() {
+        val chosen = PictureSlotState(PictureStatus.Chosen, bitmap = null)
+        val printed = listOf(
+            chosen,
+            Pictures(chosen, PictureSlotState(PictureStatus.Unreadable, null), busySlot = PictureSlot.AfterUnlock),
+            PixelSize(2079, 2772),
+            AppError.InvalidPicture(PictureRejection.UnsupportedFormat),
+        ).map { it.toString() }
+
+        assertEquals(
+            listOf(
+                "PictureSlotState(Chosen)",
+                "Pictures(before=Chosen, after=Unreadable, busySlot=AfterUnlock)",
+                "PixelSize(2079x2772)",
+                "InvalidPicture(reason=UnsupportedFormat)",
+            ),
+            printed,
         )
     }
 }

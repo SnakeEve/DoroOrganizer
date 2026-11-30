@@ -18,6 +18,15 @@ class TestDocument(val file: File, val uri: Uri) {
             RecordingDocumentsProvider.uri(context, name),
         )
 
+        /**
+         * The document [name] under a Uri whose middle path segment is [folder]: the provider serves it by its last
+         * segment, so a Uri can carry a sentinel that no file name holds (testing.md L-58).
+         */
+        fun inFolder(context: Context, folder: String, name: String) = TestDocument(
+            RecordingDocumentsProvider.directory(context).resolve(name),
+            RecordingDocumentsProvider.uri(context, "$folder/$name"),
+        )
+
         /** What the `CreateDocument` picker returns for a new document: an empty file. */
         fun empty(context: Context, name: String) = named(context, name).apply { file.writeBytes(ByteArray(0)) }
     }
@@ -31,6 +40,7 @@ fun resetRecordingProvider(context: Context) {
     RecordingDocumentsProvider.failOpen = null
     RecordingDocumentsProvider.openReturnsNull = false
     RecordingDocumentsProvider.failRead = null
+    RecordingDocumentsProvider.readFailsInStream = false
     RecordingDocumentsProvider.reportedSize = null
     RecordingDocumentsProvider.sizeUnknown = false
 }

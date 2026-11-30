@@ -312,6 +312,9 @@
     <string name="error_database_unavailable">Your data is not available right now. Try again.</string>
     <string name="error_outcome_unknown">The app could not confirm whether this change was applied, so it reloaded your data. Check that your notes are as you expect. If the app asks for a password after a password change, try the new password first, then the old one.</string>
     <string name="error_unexpected">Something went wrong. Your data was not changed.</string>
+    <string name="picture_error_too_large">This picture is too large. Choose one under 64 MB and 100 megapixels.</string>
+    <string name="picture_error_not_picture">This file could not be read as a picture.</string>
+    <string name="picture_error_format">This file cannot be used. Choose a JPEG or PNG picture that is not animated.</string>
     <!-- App shell, Settings and maintenance (ui.md § 11.1, § 11.9–§ 11.12; SPEC T19). -->
     <string name="action_settings">Settings</string>
     <string name="action_close">Close</string>

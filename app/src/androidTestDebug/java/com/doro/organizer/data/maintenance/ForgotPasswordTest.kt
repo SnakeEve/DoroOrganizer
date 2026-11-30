@@ -13,6 +13,7 @@ import com.doro.organizer.settings.Settings
 import com.doro.organizer.testing.ApplicationScopeRule
 import com.doro.organizer.testing.KeyVaultRule
 import com.doro.organizer.testing.MaintenanceSetup
+import com.doro.organizer.testing.PictureFixtures
 import com.doro.organizer.testing.SeedGenerator
 import com.doro.organizer.testing.TestDatabases
 import com.doro.organizer.testing.corruptPage
@@ -195,6 +196,9 @@ class ForgotPasswordTest {
         setup.settings.setTheme(AppTheme.Ark) // a look, not a security setting: Erase keeps it (DEC-117 (1))
         assertEquals(AppResult.Ok(Unit), setup.maintenance.createBiometricSlot(setup.armCipher()))
         File(setup.files.shareDir, "shared.db").writeBytes(byteArrayOf(1)) // a share copy Erase must remove too
+        // Both background pictures, which Erase keeps (DEC-118 (8)).
+        val pictures = File(setup.files.noBackupDir, "pictures").apply { check(isDirectory || mkdirs()) }
+        PICTURES.forEach { (name, bytes) -> File(pictures, name).writeBytes(bytes) }
     }
 
     private suspend fun withSecuritySettings() {
@@ -207,9 +211,14 @@ class ForgotPasswordTest {
 
     /**
      * L-24's end state after Erase: no key-state, no generation file, no key, empty temporary dirs, settings reset but
-     * the theme, which is a look and stays (DEC-117 (1)).
+     * the theme, which is a look and stays (DEC-117 (1)), and both background pictures byte-identical (DEC-118 (8)).
      */
     private suspend fun assertErased() {
+        PICTURES.forEach { (name, bytes) ->
+            val file = File(File(setup.files.noBackupDir, "pictures"), name)
+            assertTrue("$name kept", file.isFile) // a deleted one fails by name, not with FileNotFoundException
+            assertArrayEquals(name, bytes, file.readBytes())
+        }
         assertFalse(vaults.stateFile.exists())
         assertEquals(emptyMap<Long, Set<File>>(), setup.files.generationsOnDisk())
         assertFalse(vaults.kekExists())
@@ -233,5 +242,11 @@ class ForgotPasswordTest {
 
     private companion object {
         const val DATABASE_PASSWORD = "database password 24"
+
+        /** The two slot files; their content is never decoded here, only compared. */
+        val PICTURES = mapOf(
+            "before-unlock.img" to PictureFixtures.randomBytes(),
+            "after-unlock.img" to PictureFixtures.jpegSignatureThenRandomBytes(),
+        )
     }
 }

@@ -12,6 +12,7 @@ import com.doro.organizer.data.EntityRepository
 import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
 import com.doro.organizer.data.maintenance.MaintenanceFaultHook
+import com.doro.organizer.pictures.BackgroundPictures
 import com.doro.organizer.security.AppLockController
 import com.doro.organizer.security.DefaultAppLockController
 import com.doro.organizer.security.LockListener
@@ -69,6 +70,9 @@ class TestOverrides {
 
     /** Wraps every view's [Announcer], to record the announcements (testing.md I-54, L-53). */
     var wrapAnnouncer: ((Announcer) -> Announcer)? = null
+
+    /** Replaces the production store, for the tests that script the pictures' state (`FakeBackgroundPictures`). */
+    var backgroundPictures: BackgroundPictures? = null
 }
 
 /** [AppContainer] whose overridable members come from [overrides] and default to the production ones. */
@@ -94,6 +98,9 @@ class TestAppContainer(app: Application, private val overrides: TestOverrides) :
     }
     override val newNoteMarker: NewNoteMarker by lazy {
         super.newNoteMarker.let { overrides.wrapNewNoteMarker?.invoke(it) ?: it }
+    }
+    override val backgroundPictures: BackgroundPictures by lazy {
+        overrides.backgroundPictures ?: super.backgroundPictures
     }
     override val externalActivities: ExternalActivities by lazy {
         super.externalActivities.let { overrides.wrapExternalActivities?.invoke(it) ?: it }

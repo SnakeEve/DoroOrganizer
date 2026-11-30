@@ -31,6 +31,8 @@ fun DoroRoot(graph: UiGraph = LocalUiGraph.current) {
         // Results picked for the replaced data must not reach the new data (architecture.md § Result launchers).
         graph.externalActivities.take(ExternalKind.Backup)
         graph.externalActivities.take(ExternalKind.Restore)
+        graph.externalActivities.take(ExternalKind.PictureBeforeUnlock) // DEC-118 (3)
+        graph.externalActivities.take(ExternalKind.PictureAfterUnlock)
         // Its id names a note of the replaced data (DEC-58, DEC-110).
         graph.newNoteMarker.clear()
     }

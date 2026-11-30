@@ -41,14 +41,30 @@ object ImportRule {
             if (allowed) null else source.violation(match.range.first, message)
         }.toList()
 
+    /**
+     * A package entry matches `<entry>.`; a class entry matches the class name itself (an import or a qualified use),
+     * and a wildcard import of its package is reported too, once per package.
+     */
     private fun thirdParty(source: KotlinSource, code: String, layer: Layer): List<Violation> {
         if (layer.isRootLike) return emptyList()
-        return ImportTable.onlyIn.filterValues { layer !in it }.keys.flatMap { prefix ->
-            Regex("""\b${Regex.escape(prefix)}\.""").findAll(code).map {
-                source.violation(it.range.first, "${layer.label} must not use $prefix")
+        val forbidden = ImportTable.onlyIn.filterValues { layer !in it }.keys
+        val uses = forbidden.flatMap { entry ->
+            val end = if (entry.isClassEntry()) """\b""" else """\."""
+            Regex("""\b${Regex.escape(entry)}$end""").findAll(code).map {
+                source.violation(it.range.first, "${layer.label} must not use $entry")
             }.toList()
         }
+        val wildcards = forbidden.filter { it.isClassEntry() }.map { it.substringBeforeLast('.') }.distinct()
+            .flatMap { pkg ->
+                Regex("""^[ \t]*import\s+${Regex.escape(pkg)}\.\*""", RegexOption.MULTILINE).findAll(code).map {
+                    source.violation(it.range.first, "${layer.label} must not import $pkg.*")
+                }.toList()
+            }
+        return uses + wildcards
     }
+
+    /** An `onlyIn` entry whose last segment starts upper-case names a class, not a package. */
+    private fun String.isClassEntry() = substringAfterLast('.').first().isUpperCase()
 
     private fun modelImports(source: KotlinSource, code: String, layer: Layer): List<Violation> {
         if (layer != Layer.MODEL) return emptyList()

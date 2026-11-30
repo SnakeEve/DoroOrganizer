@@ -5,6 +5,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.doro.organizer.MainActivity
 import com.doro.organizer.core.coroutines.AppDispatchers
+import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.result.AppResult
 import com.doro.organizer.data.EntityRepository
 import com.doro.organizer.data.HolderState
@@ -75,6 +76,9 @@ class GateScene(
     var wrapNewNoteMarker: ((NewNoteMarker) -> NewNoteMarker)? = null
     var dispatchers: AppDispatchers? = null
 
+    /** Wraps the app's launchers, for the data-reset test that plants a waiting result ([PlantedInbox], DEC-58). */
+    var wrapExternalActivities: ((ExternalActivities) -> ExternalActivities)? = null
+
     private lateinit var lock: CountingLockController
 
     /** The API level the controller decides its credential branch by; null: the phone's. Set before [coldStart]. */
@@ -96,6 +100,7 @@ class GateScene(
         wrapNoteRepository = this@GateScene.wrapNoteRepository
         wrapEntityRepository = this@GateScene.wrapEntityRepository
         wrapNewNoteMarker = this@GateScene.wrapNewNoteMarker
+        wrapExternalActivities = this@GateScene.wrapExternalActivities
         dispatchers = this@GateScene.dispatchers
     }
 

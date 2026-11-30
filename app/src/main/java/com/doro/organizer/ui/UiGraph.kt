@@ -9,6 +9,7 @@ import com.doro.organizer.core.time.AppTime
 import com.doro.organizer.data.EntityRepository
 import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
+import com.doro.organizer.pictures.BackgroundPictures
 import com.doro.organizer.security.AppLockController
 import com.doro.organizer.session.SessionGate
 import com.doro.organizer.settings.SettingsStore
@@ -45,6 +46,9 @@ interface UiGraph : GateGraph {
 
     /** The mark of a note just created, for the list its editor returns to (DEC-110). */
     val newNoteMarker: NewNoteMarker
+
+    /** The background pictures' state (DEC-118): `DoroRoot` and Settings; never a gate screen's. */
+    val backgroundPictures: BackgroundPictures
 }
 
 val LocalUiGraph = staticCompositionLocalOf<UiGraph> { error("MainActivity provides the UiGraph") }

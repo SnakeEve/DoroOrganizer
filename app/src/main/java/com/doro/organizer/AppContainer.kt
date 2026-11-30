@@ -26,7 +26,11 @@ import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
 import com.doro.organizer.data.maintenance.DefaultDbMaintenance
 import com.doro.organizer.data.maintenance.MaintenanceFaultHook
+import com.doro.organizer.model.KeyMode
 import com.doro.organizer.model.WindowPolicy
+import com.doro.organizer.pictures.BackgroundPictures
+import com.doro.organizer.pictures.DefaultBackgroundPictures
+import com.doro.organizer.pictures.PixelSize
 import com.doro.organizer.security.AppLockController
 import com.doro.organizer.security.BiometricGateway
 import com.doro.organizer.security.DefaultAppLockController
@@ -36,12 +40,14 @@ import com.doro.organizer.security.KeyVault
 import com.doro.organizer.security.PromptTexts
 import com.doro.organizer.session.DefaultSessionGate
 import com.doro.organizer.session.SessionGate
+import com.doro.organizer.session.showsContent
 import com.doro.organizer.session.windowPolicyOf
 import com.doro.organizer.settings.DefaultSettingsStore
 import com.doro.organizer.settings.SettingsStore
 import com.doro.organizer.ui.DefaultNewNoteMarker
 import com.doro.organizer.ui.NewNoteMarker
 import com.doro.organizer.ui.UiGraph
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
@@ -136,6 +142,20 @@ open class AppContainer(protected val app: Application) : UiGraph {
             .stateIn(applicationScope, SharingStarted.Eagerly, WindowPolicy.Closed)
     }
 
+    /**
+     * The background pictures (DEC-118), in `noBackupFilesDir/pictures`. The before-unlock picture is held while the
+     * gate shows no content, the settings and the key mode are known, and a lock or a startup password can show it.
+     */
+    override val backgroundPictures: BackgroundPictures by lazy {
+        DefaultBackgroundPictures(
+            app.contentResolver, File(files.noBackupDir, "pictures"), screen = { screenSize(app) }, dispatchers,
+            applicationScope,
+            beforeWanted = combine(sessionGate.state, settingsStore.settings, dbMaintenance.keyMode) { gate, s, mode ->
+                !gate.showsContent() && s != null && mode != null && (s.biometricLock || mode == KeyMode.PASSWORD)
+            },
+        )
+    }
+
     /** The theme whose splash style this process last set; outlives every activity (DEC-117 (5)). */
     open val splashThemeRecord: SplashThemeRecord by lazy { SplashThemeRecord() }
 
@@ -152,4 +172,9 @@ open class AppContainer(protected val app: Application) : UiGraph {
             },
         )
     }
+}
+
+/** The screen's short and long side in pixels: the size a stored background picture covers (DEC-118 (4)). */
+private fun screenSize(app: Application): PixelSize = app.resources.displayMetrics.let {
+    PixelSize(minOf(it.widthPixels, it.heightPixels), maxOf(it.widthPixels, it.heightPixels))
 }

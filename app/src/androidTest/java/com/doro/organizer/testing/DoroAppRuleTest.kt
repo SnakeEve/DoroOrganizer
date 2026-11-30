@@ -10,6 +10,9 @@ import com.doro.organizer.DoroApplication
 import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.time.AppTimeLifecycleObserver
 import com.doro.organizer.core.time.DefaultAppTime
+import com.doro.organizer.pictures.BackgroundPictures
+import com.doro.organizer.session.GateState
+import com.doro.organizer.session.SessionGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,6 +85,34 @@ class DoroAppRuleTest {
         rule.run {
             assertTrue(app.container.appTime is DefaultAppTime)
             assertEquals(1, process.observers.count { it is AppTimeLifecycleObserver })
+        }
+    }
+
+    /**
+     * testing.md § 7, Wiring (SPEC T41): [DoroAppRule.start] starts the background pictures, then the gate, as
+     * `DoroApplication.startApp` does, and neither starts before it, so a test plants picture files first.
+     */
+    @Test
+    fun start_startsTheBackgroundPictures_thenTheGate() {
+        val started = mutableListOf<String>()
+        val pictures = FakeBackgroundPictures()
+        val rule = DoroAppRule(autoStart = false) {
+            backgroundPictures = object : BackgroundPictures by pictures {
+                override fun start() {
+                    started += "pictures"
+                }
+            }
+            sessionGate = object : SessionGate by ScriptedSessionGate(GateState.Starting(authenticated = false)) {
+                override fun start() {
+                    started += "gate"
+                }
+            }
+        }
+
+        rule.run {
+            assertEquals(emptyList<String>(), started)
+            rule.start()
+            assertEquals(listOf("pictures", "gate"), started)
         }
     }
 

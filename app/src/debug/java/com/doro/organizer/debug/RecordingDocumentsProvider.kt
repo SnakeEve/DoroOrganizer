@@ -15,7 +15,8 @@ import java.io.FileNotFoundException
 
 /**
  * The document provider of the backup tests (testing.md § 5, L-08), debug builds only. It runs in the app process, so
- * a test reads [modes] directly. Files live in `cacheDir/recording-provider/<last path segment>`. Mode `"w"` opens
+ * a test reads [modes] directly. Files live in `cacheDir/recording-provider/<last path segment>`, so the segments before
+ * it may hold anything, such as the sentinel of the picture privacy test (testing.md L-58). Mode `"w"` opens
  * without truncating, as some real providers do, so only `"wt"` replaces a longer old document. It answers the
  * queries a backup and a restore make (`OpenableColumns.SIZE`) and `DocumentsContract.deleteDocument`, which
  * arrives as `call`.
@@ -35,6 +36,10 @@ class RecordingDocumentsProvider : ContentProvider() {
         synchronized(modes) { modes += mode }
         if (mode == "r") {
             failRead?.let { throw it }
+            // A directory opens for reading, and every read of it then fails with EISDIR.
+            if (readFailsInStream) {
+                return ParcelFileDescriptor.open(directory(checkNotNull(context)), ParcelFileDescriptor.MODE_READ_ONLY)
+            }
         } else {
             failOpen?.let { throw it }
             if (openReturnsNull) return null
@@ -87,6 +92,10 @@ class RecordingDocumentsProvider : ContentProvider() {
         /** Thrown by every later open for reading (a restore's `COPY_INPUT`, context Documents of testing.md L-13). */
         @Volatile
         var failRead: Exception? = null
+
+        /** Every later open for reading returns a stream whose first read throws (testing.md I-76). */
+        @Volatile
+        var readFailsInStream = false
 
         /** Answered as `OpenableColumns.SIZE` instead of the file's length: a provider that misreports it (L-11). */
         @Volatile

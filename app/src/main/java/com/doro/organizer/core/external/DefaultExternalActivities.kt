@@ -52,6 +52,11 @@ class DefaultExternalActivities(private val callbacks: () -> ExternalCallbacks) 
             restore = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 deliver(ExternalKind.Restore, uri, resultCodeOf(uri))
             },
+            pictures = PICTURE_KINDS.associateWith { kind ->
+                activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    deliver(kind, uri, resultCodeOf(uri))
+                }
+            },
             intents = INTENT_KINDS.associateWith { kind ->
                 activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                     deliver(kind, null, it.resultCode)
@@ -86,7 +91,8 @@ class DefaultExternalActivities(private val callbacks: () -> ExternalCallbacks) 
         callbacks().afterResult(kind)
         when (kind) {
             ExternalKind.CredentialConfirm -> callbacks().onCredentialResult(resultCode)
-            ExternalKind.Backup, ExternalKind.Restore -> inboxState.value = ExternalResult(kind, uri, resultCode)
+            ExternalKind.Backup, ExternalKind.Restore, ExternalKind.PictureBeforeUnlock,
+            ExternalKind.PictureAfterUnlock -> inboxState.value = ExternalResult(kind, uri, resultCode)
             ExternalKind.Share, ExternalKind.Enroll -> Unit // Settings re-checks availability on resume
         }
     }
@@ -94,6 +100,7 @@ class DefaultExternalActivities(private val callbacks: () -> ExternalCallbacks) 
     private class Launchers(
         val backup: ActivityResultLauncher<String>,
         val restore: ActivityResultLauncher<Array<String>>,
+        val pictures: Map<ExternalKind, ActivityResultLauncher<Array<String>>>,
         val intents: Map<ExternalKind, ActivityResultLauncher<Intent>>,
     ) {
         fun intent(kind: ExternalKind): ActivityResultLauncher<Intent> = intents.getValue(kind)
@@ -101,6 +108,9 @@ class DefaultExternalActivities(private val callbacks: () -> ExternalCallbacks) 
         fun launch(request: ExternalRequest) = when (request.kind) {
             ExternalKind.Backup -> backup.launch(checkNotNull(request.suggestedName) { "a backup needs a name" })
             ExternalKind.Restore -> restore.launch(arrayOf(RESTORE_MIME)) // DEC-84: any file, validation decides
+            // DEC-118 (12)(c): JPEG and PNG only; the copy's bytes decide again.
+            ExternalKind.PictureBeforeUnlock, ExternalKind.PictureAfterUnlock ->
+                pictures.getValue(request.kind).launch(PICTURE_MIMES.toTypedArray())
             else -> intent(request.kind).launch(checkNotNull(request.intent) { "${request.kind} needs an intent" })
         }
     }
@@ -109,6 +119,8 @@ class DefaultExternalActivities(private val callbacks: () -> ExternalCallbacks) 
         const val BACKUP_MIME = "application/octet-stream" // DEC-83
         const val RESTORE_MIME = "*/*"
         val INTENT_KINDS = listOf(ExternalKind.Share, ExternalKind.Enroll, ExternalKind.CredentialConfirm)
+        val PICTURE_KINDS = listOf(ExternalKind.PictureBeforeUnlock, ExternalKind.PictureAfterUnlock)
+        val PICTURE_MIMES = listOf("image/jpeg", "image/png")
 
         fun resultCodeOf(uri: Uri?) = if (uri != null) Activity.RESULT_OK else Activity.RESULT_CANCELED
 

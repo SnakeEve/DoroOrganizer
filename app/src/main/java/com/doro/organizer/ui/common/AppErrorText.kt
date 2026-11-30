@@ -7,6 +7,7 @@ import com.doro.organizer.core.messages.UiText
 import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.result.BackupRejection
 import com.doro.organizer.core.result.InputRule
+import com.doro.organizer.core.result.PictureRejection
 import com.doro.organizer.core.time.AppTime
 
 /** The one text of each expected failure (ui.md § 11.13); exception messages never reach the UI (DEC-70). */
@@ -26,6 +27,11 @@ fun AppError.messageRes(): Int = when (this) {
         BackupRejection.NewerVersion -> R.string.restore_error_newer
         BackupRejection.Incompatible -> R.string.restore_error_incompatible
         BackupRejection.Damaged -> R.string.restore_error_damaged
+    }
+    is AppError.InvalidPicture -> when (reason) {
+        PictureRejection.TooLarge -> R.string.picture_error_too_large
+        PictureRejection.NotAPicture -> R.string.picture_error_not_picture
+        PictureRejection.UnsupportedFormat -> R.string.picture_error_format
     }
     AppError.StorageFull -> R.string.error_storage_full
     AppError.FileAccess -> R.string.error_file_access

@@ -86,6 +86,45 @@ class ArchitectureTest {
         assertReported(planted("debug/CrashTestService.kt", debugBody), 1, ImportRule::check)
     }
 
+    /**
+     * DEC-118: `ui` reaches the pictures' interface and state types only and `ui.gate` none of them; the two decoders
+     * are class entries, matched as an import or a qualified use, and a wildcard import of their package counts too.
+     */
+    @Test
+    fun rule1_pictures_planted() {
+        val body = """
+            import com.doro.organizer.pictures.BackgroundPictures
+            import com.doro.organizer.pictures.PictureStatus
+            import com.doro.organizer.pictures.DefaultBackgroundPictures
+            import com.doro.organizer.pictures.PictureSeams
+            import android.graphics.ImageDecoder
+            import android.graphics.BitmapFactory
+            val b = android.graphics.BitmapFactory.decodeFile(p)
+            import android.graphics.*
+            import android.graphics.Bitmap
+            import android.graphics.ImageDecoderLike
+            """
+        assertEquals(listOf(5, 6, 7, 8, 9, 10), ImportRule.check(planted("ui/settings/Rows.kt", body)).map { it.line }.sorted())
+        assertEquals(
+            listOf(3, 4, 5, 6, 7, 8, 9, 10),
+            ImportRule.check(planted("ui/gate/Gate.kt", body)).map { it.line }.sorted(),
+        )
+        val store = planted(
+            "pictures/Store.kt",
+            """
+            import android.graphics.ImageDecoder
+            import android.graphics.BitmapFactory
+            import android.graphics.*
+            val d = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            import com.doro.organizer.core.io.isNoSpace
+            import com.doro.organizer.model.PictureSlot
+            import com.doro.organizer.data.DbFiles
+            """,
+        )
+        assertEquals(listOf(9), ImportRule.check(store).map { it.line })
+        assertNoneReported(planted("AppContainer.kt", "import com.doro.organizer.pictures.DefaultBackgroundPictures"), ImportRule::check)
+    }
+
     @Test
     fun rule2_concurrency() = assertClean(TokenGroup.CONCURRENCY::check)
 
@@ -268,6 +307,8 @@ class ArchitectureTest {
             """,
         )
         assertEquals(listOf(3, 7), RedactionRule.check(model).map { it.line })
+        // pictures redacts every data class, like model (DEC-118 (9)).
+        assertReported(planted("pictures/Sizes.kt", "data class Size(val width: Int)"), 3, RedactionRule::check)
 
         // Outside the listed packages only a constructor property that may carry text or a secret requires it.
         val security = planted(

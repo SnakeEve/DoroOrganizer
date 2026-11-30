@@ -2,7 +2,8 @@ package com.doro.organizer.architecture
 
 /**
  * Rule 4 of architecture.md § Boundary test and the `ArchitectureTest` part of testing.md I-39 (DEC-70).
- * - Every `data class` in `model`, `data`, `data.db`, `data.maintenance`, `session` and `ui` overrides `toString()`.
+ * - Every `data class` in `model`, `pictures`, `data`, `data.db`, `data.maintenance`, `session` and `ui` overrides
+ *   `toString()`.
  * - Every other `data class` under the app package does so when a constructor property may carry user text or a
  *   secret (`String`, `CharSequence`, `CharArray`, `ByteArray`, `Uri`, `File`, also as a type argument).
  * - `ui.navigation` is the exception both ways: its keys keep the generated `toString()`, so they must hold ids
@@ -17,7 +18,10 @@ object RedactionRule {
     val ALLOWLIST: Map<String, String> = emptyMap()
 
     private val REDACTED_LAYERS =
-        setOf(Layer.MODEL, Layer.DATA, Layer.DATA_DB, Layer.DATA_MAINTENANCE, Layer.SESSION, Layer.UI, Layer.UI_GATE)
+        setOf(
+            Layer.MODEL, Layer.PICTURES, Layer.DATA, Layer.DATA_DB, Layer.DATA_MAINTENANCE, Layer.SESSION, Layer.UI,
+            Layer.UI_GATE,
+        )
     private val NAVIGATION = "${Layer.APP_PACKAGE}.ui.navigation"
     private val DATA_CLASS = Regex("""\bdata\s+class\s+(\w+)""")
     private val TO_STRING = Regex("""\boverride\s+fun\s+toString\s*\(""")

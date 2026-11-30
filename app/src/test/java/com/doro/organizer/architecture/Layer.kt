@@ -5,6 +5,7 @@ enum class Layer(val pkg: String) {
     MODEL("model"),
     CORE("core"),
     SETTINGS("settings"),
+    PICTURES("pictures"),
     SECURITY("security"),
     DATA_DB("data.db"),
     DATA_MAINTENANCE("data.maintenance"),
@@ -86,10 +87,15 @@ object ImportTable {
     private val sessionData =
         Access.Only(setOf("DatabaseHolder", "OpenResult", "OpenFailureKind", "CorruptionListener", "SqlcipherEngine"))
 
+    // ui may use the BackgroundPictures interface and its state types only (architecture.md § Import rules, DEC-118):
+    // never the production store, its seams, limits or format check.
+    private val uiPictures = Access.Only(setOf("BackgroundPictures", "Pictures", "PictureSlotState", "PictureStatus"))
+
     private val allowed: Map<Layer, Map<Layer, Access>> = mapOf(
         Layer.MODEL to emptyMap(),
         Layer.CORE to all(Layer.MODEL),
         Layer.SETTINGS to all(Layer.CORE, Layer.MODEL),
+        Layer.PICTURES to all(Layer.CORE, Layer.MODEL),
         Layer.SECURITY to all(Layer.CORE, Layer.MODEL, Layer.SETTINGS),
         Layer.DATA_DB to all(Layer.CORE, Layer.MODEL),
         Layer.DATA to all(Layer.CORE, Layer.MODEL, Layer.DATA_DB),
@@ -98,8 +104,11 @@ object ImportTable {
         Layer.SESSION to all(Layer.CORE, Layer.MODEL, Layer.SETTINGS, Layer.DATA_MAINTENANCE) +
             mapOf(Layer.SECURITY to sessionSecurity, Layer.DATA to sessionData),
         Layer.UI to all(Layer.CORE, Layer.MODEL, Layer.SETTINGS, Layer.SESSION, Layer.UI_GATE) +
-            mapOf(Layer.DATA to repositories, Layer.SECURITY to uiSecurity, Layer.DATA_MAINTENANCE to uiMaintenance),
-        // ui.gate: as ui, minus settings and the repositories.
+            mapOf(
+                Layer.DATA to repositories, Layer.SECURITY to uiSecurity, Layer.DATA_MAINTENANCE to uiMaintenance,
+                Layer.PICTURES to uiPictures,
+            ),
+        // ui.gate: as ui, minus settings, pictures and the repositories.
         Layer.UI_GATE to all(Layer.CORE, Layer.MODEL, Layer.SESSION, Layer.UI) +
             mapOf(Layer.SECURITY to uiSecurity, Layer.DATA_MAINTENANCE to uiMaintenance),
     )
@@ -110,7 +119,10 @@ object ImportTable {
         else -> allowed.getValue(from)[to]
     }
 
-    /** Third-party packages and the only layers that may use them; root-like layers are exempt. */
+    /**
+     * Third-party packages and classes and the only layers that may use them; root-like layers are exempt. An entry
+     * whose last segment starts upper-case names a class (architecture.md § Boundary test, rule 1).
+     */
     val onlyIn: Map<String, Set<Layer>> = mapOf(
         "androidx.datastore" to setOf(Layer.SETTINGS),
         "androidx.biometric" to setOf(Layer.SECURITY),
@@ -119,6 +131,8 @@ object ImportTable {
         "java.security" to setOf(Layer.SECURITY),
         "androidx.room" to setOf(Layer.DATA, Layer.DATA_DB, Layer.DATA_MAINTENANCE),
         "net.zetetic" to setOf(Layer.DATA, Layer.DATA_DB, Layer.DATA_MAINTENANCE),
+        "android.graphics.ImageDecoder" to setOf(Layer.PICTURES),
+        "android.graphics.BitmapFactory" to setOf(Layer.PICTURES),
     )
 
     /** `model` is pure Kotlin: the only imports it may have. */

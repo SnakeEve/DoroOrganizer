@@ -319,6 +319,15 @@ internal val DIALOG_STRINGS: List<TableString> = listOf(
     ),
     TableString.Single(R.string.error_auth_failed, "Authentication failed. The setting was not changed."),
     TableString.Single(R.string.error_busy, "Another operation is still running. Try again when it has finished."),
+    TableString.Single(
+        R.string.picture_error_too_large,
+        "This picture is too large. Choose one under 64 MB and 100 megapixels.",
+    ),
+    TableString.Single(R.string.picture_error_not_picture, "This file could not be read as a picture."),
+    TableString.Single(
+        R.string.picture_error_format,
+        "This file cannot be used. Choose a JPEG or PNG picture that is not animated.",
+    ),
     TableString.Single(R.string.error_database_unavailable, "Your data is not available right now. Try again."),
     TableString.Single(
         R.string.error_outcome_unknown,

@@ -33,13 +33,16 @@ sealed interface AppError {
     /** A restore candidate failed validation (db-lifecycle.md § Restore validation); the live data is untouched. */
     data class InvalidBackup(val reason: BackupRejection) : AppError
 
+    /** A picked background picture was refused (DEC-118 (4)); the stored picture is unchanged. */
+    data class InvalidPicture(val reason: PictureRejection) : AppError
+
     /** A Keystore failure while obtaining or changing a key, or an unusable key-state (DEC-86). */
     data object KeyUnavailable : AppError
 
     /** No successful authentication through the biometric slot, or the slot proved unusable there (DEC-63, DEC-65). */
     data object AuthFailed : AppError
 
-    /** DbMaintenance already runs an operation. */
+    /** DbMaintenance already runs an operation, or a background-picture operation runs (DEC-118). */
     data object Busy : AppError
 
     /** The database is closed or was replaced, or a transient I/O failure occurred; the caller keeps its input. */

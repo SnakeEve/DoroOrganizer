@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.data.maintenance.MaintenanceOp
 import com.doro.organizer.data.maintenance.PipelineStep
 import com.doro.organizer.model.KeyMode
@@ -28,6 +29,7 @@ import com.doro.organizer.session.Resume
 import com.doro.organizer.testing.GateComposeTest
 import com.doro.organizer.testing.GateScene
 import com.doro.organizer.testing.GateUi
+import com.doro.organizer.testing.PlantedInbox
 import com.doro.organizer.testing.RecordingNewNoteMarker
 import com.doro.organizer.testing.captureSavedState
 import com.doro.organizer.testing.corruptPage
@@ -39,6 +41,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,16 +60,20 @@ import org.junit.runner.RunWith
  * closes when the prompt ends without a cipher.
  *
  * I-59 (i) (DEC-110, architecture.md § Data reset): a mark of a note just created that no list took is cleared by the
- * Erase's data reset, so no list of the new data reveals it.
+ * Erase's data reset, so no list of the new data reveals it. L-59 (DEC-58, DEC-118 (3)): so is a picked background
+ * picture still waiting in the inbox, and the reset takes both picture kinds.
  */
 @RunWith(AndroidJUnit4::class)
 class ForgotPasswordUiTest : GateComposeTest() {
+    private lateinit var inbox: PlantedInbox
+
     init {
         scene.wrapNewNoteMarker = ::RecordingNewNoteMarker
+        scene.wrapExternalActivities = { real -> PlantedInbox(real).also { inbox = it } }
     }
 
     @Test
-    fun anEraseWhileLocked_clearsAMarkNoListTook() = runBlocking<Unit> {
+    fun anEraseWhileLocked_clearsAMarkNoListTook_andAWaitingPictureResult() = runBlocking<Unit> {
         scene.plant(KeyMode.PASSWORD, PASSWORD, lock = true) // no slot: every unlock asks the password
         scene.coldStart()
         scene.awaitGate { it is GateState.NeedsPassword }
@@ -83,6 +90,8 @@ class ForgotPasswordUiTest : GateComposeTest() {
             marker.mark(MARKED_NOTE, VISIT) // an editor popped just before the lock (DEC-110)
         }
         assertEquals(MARKED_NOTE, marker.noteId.value)
+        inbox.plant(ExternalKind.PictureAfterUnlock) // picked for the replaced data, waiting for Settings
+        inbox.taken.clear() // only the Erase's data reset counts
         scene.gateway.succeed() // the prompt without a key of the fresh Locked(Maintenance(Erase, Ready)) (T12)
 
         openTheEraseDialog()
@@ -93,6 +102,11 @@ class ForgotPasswordUiTest : GateComposeTest() {
         assertEquals(null, marker.noteId.value)
         assertTrue("the reset cleared it", marker.clears > 0)
         assertTrue(marker.takes.none { it.noteId == MARKED_NOTE })
+        assertNull("the data reset took the picture result", inbox.inbox.value)
+        assertTrue(
+            "the data reset takes both picture kinds: ${inbox.taken}",
+            inbox.taken.containsAll(listOf(ExternalKind.PictureBeforeUnlock, ExternalKind.PictureAfterUnlock)),
+        )
     }
 
     @Test

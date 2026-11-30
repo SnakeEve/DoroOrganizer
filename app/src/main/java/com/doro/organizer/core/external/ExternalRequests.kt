@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 
 /** The external activities the app starts for a result (architecture.md § Result launchers and process death). */
-enum class ExternalKind { Backup, Restore, Share, Enroll, CredentialConfirm }
+enum class ExternalKind { Backup, Restore, Share, Enroll, CredentialConfirm, PictureBeforeUnlock, PictureAfterUnlock }
 
 /**
  * One launch. [intent]: `Share`, `Enroll` and `CredentialConfirm`; [suggestedName]: the `Backup` document name;

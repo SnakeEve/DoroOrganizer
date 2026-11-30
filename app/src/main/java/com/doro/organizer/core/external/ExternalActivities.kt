@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
  * death, DEC-90). Application-scoped: a lock removes the composition, never a pending result.
  */
 interface ExternalActivities {
-    /** One slot: a `Backup` or `Restore` result waiting for the screen that asked for it. */
+    /** One slot: a `Backup`, `Restore` or picture result waiting for the screen that asked for it. */
     val inbox: StateFlow<ExternalResult?>
 
     /** A launch that threw `ActivityNotFoundException` or `SecurityException` (after its fallback, if any). */
@@ -21,6 +21,6 @@ interface ExternalActivities {
     /** Removes the inbox entry when it has [kind]. */
     fun take(kind: ExternalKind): ExternalResult?
 
-    /** `MainActivity.onCreate`, before STARTED: registers the five launchers. */
+    /** `MainActivity.onCreate`, before STARTED: registers the seven launchers, one per kind. */
     fun bind(activity: ComponentActivity)
 }

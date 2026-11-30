@@ -9,8 +9,7 @@ import android.database.sqlite.SQLiteFullException
 import android.database.sqlite.SQLiteOutOfMemoryException
 import android.database.sqlite.SQLiteReadOnlyDatabaseException
 import android.database.sqlite.SQLiteTableLockedException
-import android.system.ErrnoException
-import android.system.OsConstants
+import com.doro.organizer.core.io.isNoSpace
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import net.zetetic.database.sqlcipher.SQLiteNotADatabaseException
@@ -21,9 +20,7 @@ import net.zetetic.database.sqlcipher.SQLiteNotADatabaseException
  */
 internal enum class DbFailure { Corrupt, NewerVersion, StorageFull, Transient, Programming }
 
-internal fun Throwable.isStorageFull(): Boolean = this is SQLiteFullException ||
-    generateSequence(this) { it.cause }.filterIsInstance<ErrnoException>()
-        .any { it.errno == OsConstants.ENOSPC || it.errno == OsConstants.EDQUOT }
+internal fun Throwable.isStorageFull(): Boolean = this is SQLiteFullException || isNoSpace()
 
 /** `SQLITE_CORRUPT`, or `SQLITE_NOTADB` (a wrong key, an encrypted file read as plaintext, a non-database file). */
 internal fun Throwable.isCorruption(): Boolean =

@@ -6,10 +6,10 @@ import java.io.File
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 
 /**
- * The database file locations (db-lifecycle.md § Files on disk), used only by DatabaseHolder and DbMaintenance. The
- * caller chooses the roots ([databasesDir], [noBackupDir] for `noBackupFilesDir`, `cacheDir`), so tests point every
- * one of them at a temporary directory. Lifecycle code never touches a name in [databasesDir] that is not a
- * generation file.
+ * The database file locations (db-lifecycle.md § Files on disk), used only by DatabaseHolder and DbMaintenance, and by
+ * AppContainer, which derives the pictures directory from [noBackupDir] (DEC-118). The caller chooses the roots
+ * ([databasesDir], [noBackupDir] for `noBackupFilesDir`, `cacheDir`), so tests point every one of them at a temporary
+ * directory. Lifecycle code never touches a name in [databasesDir] that is not a generation file.
  */
 class DbFiles(val databasesDir: File, val noBackupDir: File, cacheDir: File) {
     /** Generations under construction and the verified backup export. */
