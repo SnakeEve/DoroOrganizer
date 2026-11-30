@@ -143,9 +143,10 @@ android {
         animationsDisabled = true
         unitTests.all {
             it.systemProperty("doro.srcRoot", file("src").absolutePath)
-            // ArchitectureTest (I-41), MigrationCoverageTest, SchemaJsonTest (I-47, I-48), PerfOutputTest and
-            // ThemeResourcesTest (I-74: the res XML and the manifest) read these files, not classes: declared as inputs,
-            // a change that alters no bytecode still reruns them.
+            // ArchitectureTest (I-41), MigrationCoverageTest, SchemaJsonTest (I-47, I-48), PerfOutputTest,
+            // ThemeResourcesTest (I-74: the res XML and the manifest) and DoroIconArtTest (I-80: the Doro icon's XML and
+            // PNG layers) read these files, not classes: declared as inputs, a change that alters no bytecode still
+            // reruns them.
             it.inputs.files(fileTree("src") { include("main/**", "debug/**", "release/**", "androidTest*/**") })
                 .withPathSensitivity(PathSensitivity.RELATIVE)
                 .withPropertyName("doroScannedSources")
@@ -155,6 +156,10 @@ android {
             it.inputs.files(fileTree("schemas"))
                 .withPathSensitivity(PathSensitivity.RELATIVE)
                 .withPropertyName("doroSchemas")
+            // DoroIconArtTest (I-80): the Doro icon's source picture; removed with it before any publishing (DEC-119 (7)).
+            it.inputs.file(rootProject.file("docs/images/doro.png"))
+                .withPathSensitivity(PathSensitivity.NONE)
+                .withPropertyName("doroIconSource")
             // ArchitectureTest's TestMethodRule reads the compiled instrumented tests, so that a test class JUnit would
             // reject fails here and not silently on the phone (testing.md § 1). Only the class output, not the compiler's
             // incremental caches. Resolved lazily: AGP registers the task later.

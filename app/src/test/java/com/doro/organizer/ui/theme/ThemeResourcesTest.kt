@@ -5,13 +5,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.toArgb
 import com.doro.organizer.architecture.SourceTree
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
-import org.w3c.dom.Node
 
 /**
  * testing.md I-74, the theme resources match the schemes (DEC-117 (5), ui.md § 13.6): the window and splash colors,
@@ -28,7 +25,7 @@ class ThemeResourcesTest {
             "values-night" to roles(darkColorScheme(), ArkDark, DoroDark),
         )
         val mismatches = expected.flatMap { (qualifier, roles) ->
-            val colors = colors(res.resolve("$qualifier/colors.xml"))
+            val colors = ResXml.colors(res.resolve("$qualifier/colors.xml"))
             roles.mapNotNull { (name, argb) ->
                 val actual = colors[name]
                 "$name ($qualifier): expected ${hex(argb)}, was $actual".takeIf { actual?.let(::argbOf) != argb }
@@ -39,9 +36,9 @@ class ThemeResourcesTest {
 
     @Test
     fun theSplashIcons_areTheLauncherForeground_inTheThemesPrimary() {
-        val foreground = parse(res.resolve("drawable/ic_launcher_foreground.xml"))
+        val foreground = ResXml.parse(res.resolve("drawable/ic_launcher_foreground.xml"))
         for (theme in listOf("ark", "doro")) {
-            val icon = parse(res.resolve("drawable/ic_splash_$theme.xml"))
+            val icon = ResXml.parse(res.resolve("drawable/ic_splash_$theme.xml"))
             val paths = icon.elements().filter { it.tagName == "path" }
             assertEquals("ic_splash_$theme: paths", 1, paths.size)
             assertEquals("ic_splash_$theme: fill", "@color/${theme}_primary", paths.single().android("fillColor"))
@@ -79,7 +76,7 @@ class ThemeResourcesTest {
 
     @Test
     fun mainActivity_launchesInTheManifestsStartingTheme() {
-        val activity = parse(SourceTree.srcRoot.resolve("main/AndroidManifest.xml")).elements()
+        val activity = ResXml.parse(SourceTree.srcRoot.resolve("main/AndroidManifest.xml")).elements()
             .single { it.tagName == "activity" && it.android("name") == ".MainActivity" }
         assertEquals("MainActivity theme", "@style/$STARTING", activity.android("theme"))
     }
@@ -89,7 +86,7 @@ class ThemeResourcesTest {
         res.listFiles { file -> file.isDirectory && file.name.startsWith("values") }.orEmpty().sortedBy { it.name }
             .flatMap { dir ->
                 dir.listFiles { file -> file.extension == "xml" }.orEmpty().sortedBy { it.name }.flatMap { file ->
-                    parse(file).elements().filter { it.tagName == "style" }.map { dir.name to it }
+                    ResXml.parse(file).elements().filter { it.tagName == "style" }.map { dir.name to it }
                 }
             }
 
@@ -100,9 +97,6 @@ class ThemeResourcesTest {
         "doro_background" to doro.background.toArgb(),
         "doro_primary" to doro.primary.toArgb(),
     )
-
-    private fun colors(file: File): Map<String, String> =
-        parse(file).elements().filter { it.tagName == "color" }.associate { it.getAttribute("name") to it.textContent }
 
     /** `#RRGGBB` or `#AARRGGBB`; anything else (a reference, a typo) is null, so it can never match. */
     private fun argbOf(value: String): Int? {
@@ -117,33 +111,11 @@ class ThemeResourcesTest {
 
     private fun hex(argb: Int) = "#%08X".format(argb)
 
-    /** Every element in document order with its attributes, `android:fillColor` left out; comments and text ignored. */
-    private fun shape(root: Element): List<String> = root.elements().map { element ->
-        val attributes = (0 until element.attributes.length).map { element.attributes.item(it) }
-            .filterNot { it.namespaceURI == ANDROID && it.localName == "fillColor" }
-            .map { "${it.nodeName}=${it.nodeValue}" }
-            .sorted()
-        "${element.tagName} $attributes"
-    }
-
-    private fun parse(file: File): Element = DocumentBuilderFactory.newInstance()
-        .apply { isNamespaceAware = true }
-        .newDocumentBuilder()
-        .parse(file)
-        .documentElement
-
-    /** This element and every element below it, in document order. */
-    private fun Element.elements(): List<Element> {
-        val children = (0 until childNodes.length).map { childNodes.item(it) }
-            .filter { it.nodeType == Node.ELEMENT_NODE }
-            .map { it as Element }
-        return listOf(this) + children.flatMap { it.elements() }
-    }
-
-    private fun Element.android(name: String): String? = getAttributeNodeNS(ANDROID, name)?.value
+    /** [ResXml.structure] with `android:fillColor` left out. */
+    private fun shape(root: Element): List<String> =
+        ResXml.structure(root) { !(it.namespaceURI == ResXml.ANDROID && it.localName == "fillColor") }
 
     private companion object {
-        const val ANDROID = "http://schemas.android.com/apk/res/android"
         const val STARTING = "Theme.Doro.Starting"
     }
 }

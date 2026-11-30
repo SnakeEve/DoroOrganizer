@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Doro icon (DEC-119 (7)): layers cut from docs/images/doro.png by dev/icons/make_doro_icon.py; built in for
+     the owner's phone only, never published. ic_launcher_doro.xml and ic_launcher_doro_round.xml are identical. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_doro_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_doro_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_doro_monochrome" />
+</adaptive-icon>
