@@ -1127,6 +1127,7 @@ enum class PictureSlot { BeforeUnlock, AfterUnlock }                       // mo
 enum class PictureStatus { Unknown, None, Chosen, Unreadable }
 class PictureSlotState(val status: PictureStatus, val bitmap: Bitmap?)     // toString: status only
 data class Pictures(val before: PictureSlotState, val after: PictureSlotState, val busySlot: PictureSlot?)  // toString: statuses and busySlot
+    // fun with(slot, state): Pictures replaces one slot's state; Pictures.UNKNOWN and PictureSlotState.UNKNOWN: Unknown, no bitmap (before start())
 interface BackgroundPictures {
     val pictures: StateFlow<Pictures>
     fun start()                                                            // once, from DoroApplication.startApp
@@ -1135,7 +1136,7 @@ interface BackgroundPictures {
 }
 class DefaultBackgroundPictures(resolver: ContentResolver, dir: File, screen: () -> PixelSize, dispatchers: AppDispatchers,
     applicationScope: CoroutineScope, beforeWanted: Flow<Boolean>, seams: PictureSeams = PictureSeams())
-class PictureSeams(val openNew: (File) -> FileOutputStream = ::FileOutputStream, val beforeCommit: () -> Unit = {})  // test seams
+class PictureSeams(val openNew: (File) -> FileOutputStream = ::FileOutputStream, val beforeCommit: () -> Unit = {})  // test seams; toString: "PictureSeams"
 object PictureLimits { MAX_BYTES = 64 MiB; MAX_SIDE = 16_384; MAX_PIXELS = 100_000_000; SCREEN_AREA_MULTIPLE = 2 }
 fun refusalOf(width: Int, height: Int): PictureRejection?                 // pure
 fun pictureTargetSize(width: Int, height: Int, screenShort: Int, screenLong: Int): PixelSize   // pure
@@ -1143,16 +1144,18 @@ enum class PictureFormat { Jpeg, Png }
 fun pictureFormatOf(file: File): PictureFormat?                            // pure (java.io only): the bytes decide, never the name or MIME type; null = refused
 ```
 
+**Target size.** `pictureTargetSize` never enlarges. With the cover scale `max(short / w, long / h)` below 1, the side that scale matches becomes the screen's side and the other side `⌊side · screen / matched⌋`; when that cover size still holds more than `2 · short · long` pixels, both of its sides are multiplied by `√(2 · short · long / (cover width · cover height))` and rounded down. Every side is at least 1 (I-75 pins the values).
+
 **Files** in `<dataDir>/no_backup/pictures/` (derived from `DbFiles.noBackupDir`, so construction does no I/O and tests redirect it with `files`): `before-unlock.img` and `after-unlock.img` (the committed copies: JPEG at quality 90 or PNG, sRGB, no metadata), `incoming.tmp` (the private copy of a picked document during one choose) and `<file>.new` (an encoded copy before its commit). No other code reads, writes or deletes this directory: `DbFiles.deleteEverything` (Erase) and `clearDir` touch only the generations, `staging/`, `restore/`, `cacheDir/share/` and the marker; startup reconciliation empties only `staging/` and `restore/`; Start fresh and Restore delete generations only; `KeyVault` touches only `db-state.json` and its siblings; `DataResetMarker`, `RestoreCandidates` and `TargetVerification` delete only their own files inside `no_backup` and `staging/` or `restore/`.
 
 **choose(slot, uri)**: `mutex.tryLock`, else `Err(Busy)`; `busySlot = slot`; then, in `applicationScope.runDetached` on `dispatchers.io`:
 1. A provider-reported `OpenableColumns.SIZE` above 64 MiB is `InvalidPicture(TooLarge)`; a failed query is an unknown size.
 2. The stream is copied to `incoming.tmp`, refused once it passes 64 MiB. Every exception from the provider's side, except a cancellation, and a null stream are `FileAccess`; the app's own write failing with `isNoSpace()` is `StorageFull`. Nothing is rethrown; `AppLog` gets class names only, so no exception carrying the Uri leaves the store.
 3. `pictureFormatOf(incoming.tmp)` decides the format by the bytes alone, never by the name or the type the provider reports (the owner's answer of 2026-11-29, DEC-118 (12)(c)): `FF D8 FF` is a JPEG; `89 50 4E 47 0D 0A 1A 0A` is a PNG, whose chunks (length, type, data, CRC) are walked up to the first `IDAT`, and an `acTL` chunk before it makes it an animated PNG; every other file and an animated PNG are `InvalidPicture(UnsupportedFormat)` before any decode, and a PNG whose walk ends before an `IDAT` is left to the decoder; an `IOException` while `pictureFormatOf` reads the copy is `FileAccess` (not `NotAPicture`). Then `ImageDecoder.createSource(incoming.tmp)`; the header listener throws a private refusal for `refusalOf(info.size) != null` before any pixel allocation, then sets `pictureTargetSize`, `ALLOCATOR_SOFTWARE`, a mutable bitmap and sRGB; on API 34+ the gain map is dropped. `DecodeException` or `IOException` is `NotAPicture`.
-4. Encoding: `seams.openNew(<file>.new)` wrapped in a stream that keeps the first `IOException` of a write or flush; `compress(PNG if hasAlpha() else JPEG, 90)`; a false result or a throw is classified from the kept exception (`isNoSpace()` → `StorageFull`, else `FileAccess`); `syncFile(fd)`; close; `seams.beforeCommit()`; a display decode of `.new` verifies it (failure: `NotAPicture`); `Os.rename(.new, file)` is the commit (`ErrnoException`: `StorageFull` or `FileAccess`); `syncDirectory(dir)`, best effort.
+4. Encoding: `seams.openNew(<file>.new)` wrapped in a stream that keeps the first `IOException` of a write or flush; `compress(PNG if hasAlpha() else JPEG, 90)`; a false result, a throw, or a true result while the stream kept an exception (`compress` swallows its stream's exceptions and may return true when only a flush failed) fails the encode and is classified from the kept exception (`isNoSpace()` → `StorageFull`, else `FileAccess`; nothing kept → `FileAccess`); `syncFile(fd)`; close; `seams.beforeCommit()`; a display decode of `.new` verifies it (failure: `NotAPicture`); `Os.rename(.new, file)` is the commit (`ErrnoException`: `StorageFull` or `FileAccess`); `syncDirectory(dir)`, best effort.
 5. `finally`: `incoming.tmp` and a leftover `.new` are deleted, `busySlot = null`; on success the slot is `Chosen` with the verified bitmap when it is held; a failure before the rename leaves file, status and bitmap as they were.
 
-`AtomicFile` is not used: androidx.core 1.19.1's `finishWrite` logs a failed `renameTo` and returns without throwing. **remove(slot)** takes the same mutex, deletes the file and its `.new`, and returns `FileAccess` if the file is still there.
+`AtomicFile` is not used: androidx.core 1.19.1's `finishWrite` logs a failed `renameTo` and returns without throwing. **remove(slot)** takes the same mutex (`tryLock`, else `Err(Busy)`), runs detached in `applicationScope` on `dispatchers.io` like `choose`, deletes the file and its `.new`, and returns `FileAccess` if the file is still there; otherwise the slot is `None` with no bitmap.
 
 **start() and the hold rule.** `start()` deletes `incoming.tmp` and every `.new`, then sets each slot's status with a header-only probe (`Chosen`, or `Unreadable` when the header does not decode; a missing file is `None`) and decodes the after-unlock picture, which stays held while its slot is set. The before-unlock bitmap is decoded only while `beforeWanted` is true (the gate shows no content, the settings and key mode are known, and the biometric lock is on or the key mode is `PASSWORD`) and dropped when it turns false. A display decode that fails later turns its slot `Unreadable`. Display decodes use the default allocator (hardware where allowed), never resize and never `recycle()`.
 
