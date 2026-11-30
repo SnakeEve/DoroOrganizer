@@ -1,5 +1,6 @@
 package com.doro.organizer.settings
 
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 
 /**
@@ -29,4 +30,9 @@ data class Settings(
      * (DEC-09); written only by the Settings screen.
      */
     val theme: AppTheme = AppTheme.Default,
+    /**
+     * The launcher icon (DEC-119 (1)); kept by resetSecurity() and onDataReplaced(), Default after a corrupt file
+     * (DEC-09); written only through `LauncherIcons`: Settings' switch and the start check's adoption.
+     */
+    val appIcon: AppIcon = AppIcon.Default,
 )

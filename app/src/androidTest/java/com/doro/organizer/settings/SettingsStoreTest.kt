@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
@@ -277,12 +278,60 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun setAppIcon_isOneEdit_andANewStoreOnTheSameFileReadsIt() = runBlocking {
+        val file = defaultFile()
+        for (icon in listOf(AppIcon.Doro, AppIcon.Default)) {
+            val scope = newScope()
+            val dataStore = CountingDataStore(DefaultSettingsStore.dataStoreOn(file, scope))
+            val store = DefaultSettingsStore(dataStore, scope)
+            val editsBefore = dataStore.edits.get()
+
+            store.setAppIcon(icon)
+
+            assertEquals("setAppIcon($icon) is one edit", 1, dataStore.edits.get() - editsBefore)
+            assertEquals(Settings(appIcon = icon), store.snapshot())
+            closeAll()
+            assertEquals("a new store on the same file", icon, store(file).snapshot().appIcon)
+            closeAll()
+        }
+    }
+
+    @Test
+    fun appIcon_aStoredValueTheAppDoesNotKnow_readsAsDefault() = runBlocking {
+        for (unknown in listOf("ark", "Doro", "")) {
+            val scope = newScope()
+            val dataStore = DefaultSettingsStore.dataStoreOn(defaultFile(), scope)
+            dataStore.edit { it[stringPreferencesKey("appearance.app_icon")] = unknown }
+
+            val store = DefaultSettingsStore(dataStore, scope)
+
+            assertEquals("\"$unknown\" under appearance.app_icon", AppIcon.Default, store.snapshot().appIcon)
+            closeAll()
+        }
+    }
+
+    @Test
+    fun appIcon_isKeptByResetSecurityAndOnDataReplaced() = runBlocking {
+        val store = store()
+        store.setAppIcon(AppIcon.Doro)
+        store.setBiometricLock(true)
+        store.setRemembered(EntityKind.Project, 6)
+
+        store.resetSecurity()
+        assertEquals("Erase and the first-run reset keep it", Settings(appIcon = AppIcon.Doro), store.snapshot())
+
+        store.onDataReplaced()
+        assertEquals("Restore and Start fresh keep it", Settings(dataEpoch = 1, appIcon = AppIcon.Doro), store.snapshot())
+    }
+
+    @Test
     fun corruptFile_readsAsDefaults_lockOffAndReminderLost() = runBlocking {
         val file = File(directory, "settings.preferences_pb")
         val first = store(file)
         first.setBiometricLock(true)
         first.recordPasswordVerified(1_700_000_000_000)
         first.setTheme(AppTheme.Doro) // the theme too reads Default (DEC-09, DEC-117 (1))
+        first.setAppIcon(AppIcon.Doro) // and the app icon (DEC-09, DEC-119 (1))
         closeAll()
         file.writeBytes(byteArrayOf(0x7F, 0x00, 0x13, 0x37, 0x55))
 
@@ -331,6 +380,7 @@ class SettingsStoreTest {
             rememberedProjectId = null,
             dataEpoch = 0,
             theme = AppTheme.Default,
+            appIcon = AppIcon.Default,
         )
     }
 }

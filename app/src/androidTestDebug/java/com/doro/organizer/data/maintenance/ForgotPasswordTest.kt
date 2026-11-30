@@ -6,6 +6,7 @@ import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.result.AppResult
 import com.doro.organizer.data.HolderState
 import com.doro.organizer.data.OpenFailureKind
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.EntityKind
 import com.doro.organizer.model.KeyMode
@@ -186,7 +187,7 @@ class ForgotPasswordTest {
 
     /**
      * `PASSWORD` mode with the lock on, a live biometric slot, some data, a share file, every security setting on and
-     * the Ark theme.
+     * the Ark theme and the Doro app icon.
      */
     private suspend fun passwordModeWithSlot() {
         setup.start()
@@ -194,6 +195,7 @@ class ForgotPasswordTest {
         setup.changeKey(KeyMode.PASSWORD, new = DATABASE_PASSWORD)
         withSecuritySettings()
         setup.settings.setTheme(AppTheme.Ark) // a look, not a security setting: Erase keeps it (DEC-117 (1))
+        setup.settings.setAppIcon(AppIcon.Doro) // a look too (DEC-119 (1))
         assertEquals(AppResult.Ok(Unit), setup.maintenance.createBiometricSlot(setup.armCipher()))
         File(setup.files.shareDir, "shared.db").writeBytes(byteArrayOf(1)) // a share copy Erase must remove too
         // Both background pictures, which Erase keeps (DEC-118 (8)).
@@ -211,7 +213,8 @@ class ForgotPasswordTest {
 
     /**
      * L-24's end state after Erase: no key-state, no generation file, no key, empty temporary dirs, settings reset but
-     * the theme, which is a look and stays (DEC-117 (1)), and both background pictures byte-identical (DEC-118 (8)).
+     * the theme and the app icon, which are looks and stay (DEC-117 (1), DEC-119 (1)), and both background pictures
+     * byte-identical (DEC-118 (8)).
      */
     private suspend fun assertErased() {
         PICTURES.forEach { (name, bytes) ->
@@ -228,7 +231,8 @@ class ForgotPasswordTest {
         }
         assertNull(setup.maintenance.keyMode.value)
         val settings = setup.settings.snapshot()
-        assertEquals(Settings(dataEpoch = settings.dataEpoch, theme = AppTheme.Ark), settings) // the rest at default
+        val kept = Settings(dataEpoch = settings.dataEpoch, theme = AppTheme.Ark, appIcon = AppIcon.Doro)
+        assertEquals(kept, settings) // the rest at default
         assertTrue(settings.dataEpoch > 0)
     }
 

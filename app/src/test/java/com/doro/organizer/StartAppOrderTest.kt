@@ -6,18 +6,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * testing.md L-60, JVM half (DEC-118 (5), architecture.md § Dependency injection): `DoroApplication.startApp` builds
- * the container, installs the process observers, starts the background pictures, then the gate. Read from the source,
- * because a JVM test cannot run an `Application`.
+ * testing.md L-60, JVM half (DEC-118 (5), DEC-119 (5), architecture.md § Dependency injection): `DoroApplication.startApp`
+ * builds the container, installs the process observers, starts the background pictures, the launcher-icon check, then
+ * the gate. Read from the source, because a JVM test cannot run an `Application`.
  */
 class StartAppOrderTest {
     @Test
-    fun startApp_startsThePictures_afterTheObservers_andBeforeTheGate() {
+    fun startApp_startsThePicturesAndTheIconCheck_afterTheObservers_andBeforeTheGate() {
         assertEquals(
             listOf(
                 "container = createContainer()",
                 "container.installProcessObservers()",
                 "container.backgroundPictures.start()",
+                "container.checkLauncherIcon()",
                 "container.sessionGate.start()",
             ),
             statementsOf(START_APP),

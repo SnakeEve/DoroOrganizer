@@ -19,6 +19,7 @@ open class DoroApplication : Application() {
         container = createContainer()
         container.installProcessObservers()
         container.backgroundPictures.start() // sweep, probes and the after-unlock decode, detached on io (DEC-118 (5))
+        container.checkLauncherIcon() // the launcher-alias start check, detached on io (DEC-119 (5))
         container.sessionGate.start() // Starting; the live Room instance is never built here (DEC-90)
     }
 

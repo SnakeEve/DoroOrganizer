@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
@@ -28,7 +29,8 @@ import kotlinx.coroutines.flow.stateIn
  * [SettingsStore] on a Preferences DataStore in a file. [scope] runs the DataStore and the [settings] sharing; it must
  * outlive every caller, and cancelling it releases the file. A corrupt file is replaced with defaults (DEC-09): that
  * turns the biometric lock, screenshot protection and the backoff off, loses the reminder timestamp and resets the theme
- * to Default, an accepted risk (security.md § 12, DEC-117 (1)). Every write is one DataStore edit.
+ * and the app icon to Default, an accepted risk (security.md § 12, DEC-117 (1), DEC-119 (1)). Every write is one
+ * DataStore edit.
  */
 class DefaultSettingsStore internal constructor(
     private val dataStore: DataStore<Preferences>,
@@ -77,6 +79,8 @@ class DefaultSettingsStore internal constructor(
 
     override suspend fun setTheme(theme: AppTheme) = edit { it[THEME] = theme.key }
 
+    override suspend fun setAppIcon(icon: AppIcon) = edit { it[APP_ICON] = icon.key }
+
     override suspend fun putDraftInsert(draftKey: String, record: DraftInsert) = edit {
         val records = DraftInserts.with(DraftInserts.decode(it[DRAFT_INSERTS]), draftKey, record)
         it[DRAFT_INSERTS] = DraftInserts.encode(records)
@@ -124,6 +128,7 @@ class DefaultSettingsStore internal constructor(
         rememberedProjectId = this[REMEMBERED_PROJECT],
         dataEpoch = this[DATA_EPOCH] ?: 0,
         theme = AppTheme.fromKey(this[THEME]),
+        appIcon = AppIcon.fromKey(this[APP_ICON]),
     )
 
     companion object {
@@ -153,6 +158,9 @@ class DefaultSettingsStore internal constructor(
 
         /** Neither a security key nor data: `resetSecurity()` and `onDataReplaced()` keep it (DEC-117 (1)). */
         private val THEME = stringPreferencesKey("appearance.theme")
+
+        /** A look like the theme: `resetSecurity()` and `onDataReplaced()` keep it (DEC-119 (1)). */
+        private val APP_ICON = stringPreferencesKey("appearance.app_icon")
 
         private val SECURITY_KEYS = listOf(
             SCREENSHOT_PROTECTION,

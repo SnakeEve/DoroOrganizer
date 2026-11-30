@@ -8,6 +8,9 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.external.DefaultExternalActivities
 import com.doro.organizer.core.external.ExternalActivities
+import com.doro.organizer.core.launcher.DefaultLauncherIcons
+import com.doro.organizer.core.launcher.LauncherIcons
+import com.doro.organizer.core.launcher.PackageManagerAliasStates
 import com.doro.organizer.core.messages.AppMessages
 import com.doro.organizer.core.messages.DefaultAppMessages
 import com.doro.organizer.core.messages.UserMessage
@@ -53,6 +56,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -156,6 +161,9 @@ open class AppContainer(protected val app: Application) : UiGraph {
         )
     }
 
+    /** The only switch of the launcher aliases, the app icon of DEC-119 (4). */
+    open val launcherIcons: LauncherIcons by lazy { DefaultLauncherIcons(PackageManagerAliasStates(app), dispatchers) }
+
     /** The theme whose splash style this process last set; outlives every activity (DEC-117 (5)). */
     open val splashThemeRecord: SplashThemeRecord by lazy { SplashThemeRecord() }
 
@@ -171,6 +179,20 @@ open class AppContainer(protected val app: Application) : UiGraph {
                 if (event == Lifecycle.Event.ON_START) applicationScope.launch { dbMaintenance.sweepShareFiles() }
             },
         )
+    }
+
+    /**
+     * The launcher-alias start check (DEC-119 (5)), detached and against the first settings value, the one E1 reads
+     * too, so neither the splash nor the gate waits for it: normally two binder reads on io and no change. Called once
+     * per process from `DoroApplication.startApp`, not from [installProcessObservers], which every device test runs.
+     */
+    fun checkLauncherIcon() {
+        applicationScope.launch {
+            launcherIcons.reconcile(
+                stored = { settingsStore.settings.filterNotNull().first().appIcon },
+                adopt = { settingsStore.setAppIcon(it) },
+            )
+        }
     }
 }
 

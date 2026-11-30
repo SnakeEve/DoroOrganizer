@@ -16,6 +16,13 @@ internal object ManifestRules {
     private const val FILE_PROVIDER_PATHS = "android.support.FILE_PROVIDER_PATHS"
     private const val ACTION_MAIN = "android.intent.action.MAIN"
     private const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
+    private const val ACTIVITY_ALIAS = "activity-alias"
+
+    // DEC-119 (3), (8): the launcher entries, each with its manifest `android:enabled` value; names frozen once released.
+    private val LAUNCHER_ALIASES = mapOf(
+        "$RELEASE_APPLICATION_ID.LauncherDefault" to "true",
+        "$RELEASE_APPLICATION_ID.LauncherDoro" to "false",
+    )
 
     // DEC-68: these fail even if someone adds them to the allowlist.
     private val NETWORK_PERMISSIONS = setOf(
@@ -63,6 +70,7 @@ internal object ManifestRules {
             addAll(permissionViolations(manifest, allowedPermissions))
             addAll(applicationViolations(application))
             addAll(componentViolations(application))
+            addAll(launcherAliasViolations(application, packageName))
             addAll(fileProviderViolations(application, releaseApplicationId))
             addAll(attributeViolations(manifest))
         }
@@ -95,6 +103,9 @@ internal object ManifestRules {
         if (application.android("enableOnBackInvokedCallback") != "true") add("enableOnBackInvokedCallback is not true")
         if (application.android("taskAffinity") != "") add("the application taskAffinity is not the empty string")
         if (application.android("extractNativeLibs") == "true") add("extractNativeLibs is true")
+        if (application.android("resetEnabledSettingsOnAppDataCleared") != "true") {
+            add("resetEnabledSettingsOnAppDataCleared is not true (DEC-119)")
+        }
     }
 
     private fun componentViolations(application: Element): List<String> {
@@ -103,20 +114,53 @@ internal object ManifestRules {
             components.filter { it.tagName == "service" }.forEach { add("${it.describe()}: services are not allowed") }
             components.filter { it.tagName == "receiver" && !it.isProfileInstallReceiver() }
                 .forEach { add("${it.describe()}: no receiver other than ProfileInstallReceiver is allowed") }
-            components.filter { it.isExported() && !it.isMainActivity() }.forEach {
+            components.filter { it.isExported() && !it.isMainActivity() && !it.isLauncherAlias() }.forEach {
                 when {
                     !it.isProfileInstallReceiver() -> add("${it.describe()} is exported (DEC-68)")
                     it.android("permission") != DUMP_PERMISSION -> add("${it.describe()} is exported without $DUMP_PERMISSION")
                 }
             }
-            // ProfileInstallReceiver keeps its own filters: it is DUMP-protected (security.md § 9.3).
-            components.filter { it.children("intent-filter").isNotEmpty() && !it.isProfileInstallReceiver() }.forEach {
-                when {
-                    !it.isMainActivity() -> add("${it.describe()} has an intent filter")
-                    !it.children("intent-filter").all(::isLauncherFilter) ->
-                        add("${it.describe()} has an intent filter other than MAIN/LAUNCHER")
-                }
+            // ProfileInstallReceiver keeps its own filters: it is DUMP-protected (security.md § 9.3). The launcher
+            // aliases' filters are checked by launcherAliasViolations; MainActivity has none (DEC-119 (3)).
+            components.filter { it.children("intent-filter").isNotEmpty() }
+                .filterNot { it.isProfileInstallReceiver() || it.isLauncherAlias() }
+                .forEach { add("${it.describe()} has an intent filter") }
+        }
+    }
+
+    /**
+     * DEC-119 (8): exactly the two launcher aliases, each a plain MAIN/LAUNCHER entry of `MainActivity` declared after
+     * it (DEC-119 (3)): the platform resolves an alias's target only among the activities parsed before it and rejects
+     * the install otherwise, and the manifest merger may reorder siblings.
+     */
+    private fun launcherAliasViolations(application: Element, packageName: String): List<String> = buildList {
+        val components = application.children()
+        val mainActivityIndex = components.indexOfFirst { it.isMainActivity() }
+        val aliases = application.children(ACTIVITY_ALIAS)
+        aliases.filter { it.android("name") !in LAUNCHER_ALIASES }
+            .forEach { add("${it.describe()} is not a launcher alias of DEC-119") }
+        LAUNCHER_ALIASES.forEach { (name, enabled) ->
+            val declared = aliases.filter { it.android("name") == name }
+            when (declared.size) {
+                0 -> add("<$ACTIVITY_ALIAS $name> is missing (DEC-119)")
+                1 -> addAll(aliasViolations(declared.single(), enabled, packageName))
+                else -> add("<$ACTIVITY_ALIAS $name> is declared ${declared.size} times (DEC-119)")
             }
+            declared.filter { mainActivityIndex < 0 || components.indexOf(it) < mainActivityIndex }
+                .forEach { add("${it.describe()} is not declared after $MAIN_ACTIVITY (DEC-119 (3))") }
+        }
+    }
+
+    private fun aliasViolations(alias: Element, enabled: String, packageName: String): List<String> = buildList {
+        val target = alias.android("targetActivity")?.let { if (it.startsWith(".")) packageName + it else it }
+        if (target != MAIN_ACTIVITY) add("${alias.describe()} targets $target, expected $MAIN_ACTIVITY")
+        if (alias.android("exported") != "true") add("${alias.describe()} is not exported=\"true\"")
+        // An absent attribute means enabled, which would give LauncherDoro a second launcher entry.
+        if ((alias.android("enabled") ?: "true") != enabled) add("${alias.describe()} is not enabled=\"$enabled\"")
+        if (alias.android("permission") != null) add("${alias.describe()} has a permission")
+        val children = alias.children()
+        if (children.size != 1 || children.single().tagName != "intent-filter" || !isLauncherFilter(children.single())) {
+            add("${alias.describe()} has more or other than one MAIN/LAUNCHER intent filter")
         }
     }
 
@@ -159,6 +203,8 @@ internal object ManifestRules {
     private fun Element.filePathsMetaData() = children("meta-data").filter { it.android("name") == FILE_PROVIDER_PATHS }
 
     private fun Element.isMainActivity() = tagName == "activity" && android("name") == MAIN_ACTIVITY
+
+    private fun Element.isLauncherAlias() = tagName == ACTIVITY_ALIAS && android("name") in LAUNCHER_ALIASES
 
     private fun Element.isProfileInstallReceiver() = tagName == "receiver" && android("name") == PROFILE_INSTALL_RECEIVER
 }

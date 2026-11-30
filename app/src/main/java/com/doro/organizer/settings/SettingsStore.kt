@@ -1,5 +1,6 @@
 package com.doro.organizer.settings
 
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
@@ -57,6 +58,12 @@ interface SettingsStore {
     /** Stores [theme] under `appearance.theme`; called only by the Settings screen (DEC-117 (1)). */
     suspend fun setTheme(theme: AppTheme)
 
+    /**
+     * Stores [icon] under `appearance.app_icon`; called only through `LauncherIcons`: the Settings screen's switch and
+     * the start check's adoption (DEC-119 (1), (5)).
+     */
+    suspend fun setAppIcon(icon: AppIcon)
+
     /** Stores [record] for [draftKey] as the newest record, keeping at most [MAX_DRAFT_INSERTS]. */
     suspend fun putDraftInsert(draftKey: String, record: DraftInsert)
 
@@ -66,13 +73,13 @@ interface SettingsStore {
 
     /**
      * Erase and the first-run reset: the seven security keys to their defaults, both remembered ids cleared; the theme
-     * stays (DEC-117 (1)).
+     * and the app icon stay (DEC-117 (1), DEC-119 (1)).
      */
     suspend fun resetSecurity()
 
     /**
      * After Restore and Start fresh, in one edit: both remembered ids and every draft-insert record cleared,
-     * `dataEpoch` + 1; the theme stays (DEC-117 (1)).
+     * `dataEpoch` + 1; the theme and the app icon stay (DEC-117 (1), DEC-119 (1)).
      */
     suspend fun onDataReplaced()
 

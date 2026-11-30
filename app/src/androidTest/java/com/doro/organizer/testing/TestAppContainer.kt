@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.doro.organizer.AppContainer
 import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.external.ExternalActivities
+import com.doro.organizer.core.launcher.LauncherIcons
 import com.doro.organizer.core.time.AppTime
 import com.doro.organizer.data.DbFiles
 import com.doro.organizer.data.EntityRepository
@@ -73,6 +74,9 @@ class TestOverrides {
 
     /** Replaces the production store, for the tests that script the pictures' state (`FakeBackgroundPictures`). */
     var backgroundPictures: BackgroundPictures? = null
+
+    /** Replaces the production switch of the launcher aliases (DEC-119), for tests that script its outcome. */
+    var launcherIcons: LauncherIcons? = null
 }
 
 /** [AppContainer] whose overridable members come from [overrides] and default to the production ones. */
@@ -102,6 +106,7 @@ class TestAppContainer(app: Application, private val overrides: TestOverrides) :
     override val backgroundPictures: BackgroundPictures by lazy {
         overrides.backgroundPictures ?: super.backgroundPictures
     }
+    override val launcherIcons: LauncherIcons by lazy { overrides.launcherIcons ?: super.launcherIcons }
     override val externalActivities: ExternalActivities by lazy {
         super.externalActivities.let { overrides.wrapExternalActivities?.invoke(it) ?: it }
     }

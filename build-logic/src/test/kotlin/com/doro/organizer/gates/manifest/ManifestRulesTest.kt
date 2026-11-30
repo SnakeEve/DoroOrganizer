@@ -92,6 +92,7 @@ class ManifestRulesTest {
             "android:fullBackupContent=\"@xml/backup_rules\"" to ("" to "fullBackupContent"),
             "android:dataExtractionRules=\"@xml/data_extraction_rules\"" to ("" to "dataExtractionRules"),
             "android:extractNativeLibs=\"false\"" to ("android:extractNativeLibs=\"true\"" to "extractNativeLibs"),
+            RESET_ENABLED_SETTINGS to ("" to "resetEnabledSettingsOnAppDataCleared is not true (DEC-119)"),
         )
         cases.forEach { (original, replacement) ->
             assertSingleViolation(VALID_MANIFEST.replace(original, replacement.first), replacement.second)
@@ -145,20 +146,147 @@ class ManifestRulesTest {
     }
 
     @Test
-    fun mainActivityWithExtraIntentFilter_fails() {
-        val extra = "<intent-filter><action android:name=\"android.intent.action.SEND\" />" +
-            "<category android:name=\"android.intent.category.DEFAULT\" /></intent-filter>"
-        assertSingleViolation(VALID_MANIFEST.replace(LAUNCHER_FILTER, LAUNCHER_FILTER + extra), "other than MAIN/LAUNCHER")
+    fun mainActivityWithAnyIntentFilter_fails() {
+        assertSingleViolation(
+            VALID_MANIFEST.replace(MAIN_ACTIVITY, "$MAIN_ACTIVITY_OPEN android:exported=\"true\">$LAUNCHER_FILTER</activity>"),
+            "<activity com.doro.organizer.MainActivity> has an intent filter",
+        )
     }
 
     @Test
-    fun launcherFilterWithData_fails() {
+    fun launcherAliasWithExtraIntentFilter_fails() {
+        val extra = "<intent-filter><action android:name=\"android.intent.action.SEND\" />" +
+            "<category android:name=\"android.intent.category.DEFAULT\" /></intent-filter>"
         assertSingleViolation(
-            VALID_MANIFEST.replace(
-                "<category android:name=\"android.intent.category.LAUNCHER\" />",
-                "<category android:name=\"android.intent.category.LAUNCHER\" /><data android:scheme=\"content\" />",
+            VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = "false", body = LAUNCHER_FILTER + extra)),
+            "<activity-alias com.doro.organizer.LauncherDoro> has more or other than one MAIN/LAUNCHER intent filter",
+        )
+    }
+
+    @Test
+    fun launcherFilterWithDataOrAnotherCategory_fails() {
+        val launcher = "<category android:name=\"android.intent.category.LAUNCHER\" />"
+        val extras = listOf("<data android:scheme=\"content\" />", "<category android:name=\"android.intent.category.DEFAULT\" />")
+        for (extra in extras) {
+            val filter = LAUNCHER_FILTER.replace(launcher, launcher + extra)
+            assertSingleViolation(
+                VALID_MANIFEST.replace(DEFAULT_ALIAS, alias(DEFAULT, enabled = "true", body = filter)),
+                "<activity-alias com.doro.organizer.LauncherDefault> has more or other than one MAIN/LAUNCHER intent filter",
+            )
+        }
+    }
+
+    @Test
+    fun launcherAliasWithMetaDataOrPermission_fails() {
+        val metaData = "<meta-data android:name=\"android.app.shortcuts\" android:resource=\"@xml/shortcuts\" />"
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = "false", body = LAUNCHER_FILTER + metaData)),
+            "<activity-alias com.doro.organizer.LauncherDoro> has more or other than one MAIN/LAUNCHER intent filter",
+        )
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = "false", extra = "android:permission=\"com.example.P\"")),
+            "<activity-alias com.doro.organizer.LauncherDoro> has a permission",
+        )
+    }
+
+    @Test
+    fun launcherAliasWithoutIntentFilter_fails() {
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DEFAULT_ALIAS, alias(DEFAULT, enabled = "true", body = "")),
+            "<activity-alias com.doro.organizer.LauncherDefault> has more or other than one MAIN/LAUNCHER intent filter",
+        )
+    }
+
+    @Test
+    fun unknownActivityAlias_fails() {
+        val ark = alias("com.doro.organizer.LauncherArk", enabled = "false")
+        val found = violations(VALID_MANIFEST.replace(COMPONENTS_END, ark + COMPONENTS_END))
+        assertEquals(
+            listOf(
+                "<activity-alias com.doro.organizer.LauncherArk> is exported (DEC-68)",
+                "<activity-alias com.doro.organizer.LauncherArk> has an intent filter",
+                "<activity-alias com.doro.organizer.LauncherArk> is not a launcher alias of DEC-119",
             ),
-            "other than MAIN/LAUNCHER",
+            found,
+        )
+    }
+
+    @Test
+    fun missingOrDoubledLauncherAlias_fails() {
+        assertSingleViolation(VALID_MANIFEST.replace(DORO_ALIAS, ""), "<activity-alias com.doro.organizer.LauncherDoro> is missing (DEC-119)")
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DEFAULT_ALIAS, DEFAULT_ALIAS + DEFAULT_ALIAS),
+            "<activity-alias com.doro.organizer.LauncherDefault> is declared 2 times (DEC-119)",
+        )
+    }
+
+    @Test
+    fun launcherAliasTargetingAnotherActivity_fails() {
+        for (target in listOf("com.doro.organizer.Other", ".Other")) {
+            assertSingleViolation(
+                VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = "false", target = target)),
+                "<activity-alias com.doro.organizer.LauncherDoro> targets com.doro.organizer.Other, " +
+                    "expected com.doro.organizer.MainActivity",
+            )
+        }
+    }
+
+    @Test
+    fun launcherAliasTargetRelativeToThePackage_isAccepted() {
+        assertEquals(
+            emptyList<String>(),
+            violations(VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = "false", target = ".MainActivity"))),
+        )
+    }
+
+    @Test
+    fun launcherAliasNotExported_fails() {
+        for (exported in listOf("android:exported=\"false\"", "")) {
+            assertSingleViolation(
+                VALID_MANIFEST.replace(DEFAULT_ALIAS, alias(DEFAULT, enabled = "true", exported = exported)),
+                "<activity-alias com.doro.organizer.LauncherDefault> is not exported=\"true\"",
+            )
+        }
+    }
+
+    @Test
+    fun launcherAliasDeclaredBeforeMainActivity_fails() {
+        assertSingleViolation(
+            VALID_MANIFEST.replace(MAIN_ACTIVITY, "").replace(DORO_ALIAS, DORO_ALIAS + MAIN_ACTIVITY),
+            notAfterMainActivity(DORO),
+        )
+        assertEquals(
+            listOf(notAfterMainActivity(DEFAULT), notAfterMainActivity(DORO)),
+            violations(VALID_MANIFEST.replace(MAIN_ACTIVITY, "").replace(DEFAULT_ALIAS, DEFAULT_ALIAS + MAIN_ACTIVITY)),
+        )
+    }
+
+    @Test
+    fun launcherAliasesWithoutMainActivity_fail() {
+        assertEquals(
+            listOf(notAfterMainActivity(DEFAULT), notAfterMainActivity(DORO)),
+            violations(VALID_MANIFEST.replace(MAIN_ACTIVITY, "")),
+        )
+    }
+
+    @Test
+    fun launcherAliasEnabledOtherThanItsManifestValue_fails() {
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DEFAULT_ALIAS, alias(DEFAULT, enabled = "false")),
+            "<activity-alias com.doro.organizer.LauncherDefault> is not enabled=\"true\"",
+        )
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = "true")),
+            "<activity-alias com.doro.organizer.LauncherDoro> is not enabled=\"false\"",
+        )
+    }
+
+    @Test
+    fun launcherAliasWithoutEnabled_countsAsEnabled() {
+        assertEquals(emptyList<String>(), violations(VALID_MANIFEST.replace(DEFAULT_ALIAS, alias(DEFAULT, enabled = null))))
+        assertSingleViolation(
+            VALID_MANIFEST.replace(DORO_ALIAS, alias(DORO, enabled = null)),
+            "<activity-alias com.doro.organizer.LauncherDoro> is not enabled=\"false\"",
         )
     }
 
@@ -261,13 +389,42 @@ class ManifestRulesTest {
         const val PERMISSIONS = "<uses-permission android:name=\"android.permission.HIDE_OVERLAY_WINDOWS\" />"
         const val APPLICATION_OPEN = "<application android:allowBackup=\"false\""
         const val MAIN_ACTIVITY_OPEN = "<activity android:name=\"com.doro.organizer.MainActivity\""
+        const val MAIN_ACTIVITY = "$MAIN_ACTIVITY_OPEN android:exported=\"true\" />"
+        const val RESET_ENABLED_SETTINGS = "android:resetEnabledSettingsOnAppDataCleared=\"true\""
+        const val DEFAULT = "com.doro.organizer.LauncherDefault"
+        const val DORO = "com.doro.organizer.LauncherDoro"
         const val LAUNCHER_FILTER = "<intent-filter><action android:name=\"android.intent.action.MAIN\" />" +
             "<category android:name=\"android.intent.category.LAUNCHER\" /></intent-filter>"
         const val COMPONENTS_END = "</application>"
         const val OTHER_ACTIVITY_WITH_FILTER = "<activity android:name=\"com.doro.organizer.Other\">" +
             "<intent-filter><action android:name=\"android.intent.action.VIEW\" /></intent-filter></activity>"
 
-        // Shaped like the merged release manifest of AGP 9.5 plus the FileProvider of security.md § 9.1.
+        /**
+         * An `<activity-alias>` in the attribute forms of AGP 9.5.1's merged release manifest (DEC-119 (3)); a null
+         * [enabled] or an empty [exported] leaves that attribute out.
+         */
+        fun alias(
+            name: String,
+            enabled: String?,
+            target: String = "com.doro.organizer.MainActivity",
+            exported: String = "android:exported=\"true\"",
+            extra: String = "",
+            body: String = LAUNCHER_FILTER,
+        ): String {
+            val icon = if (name == DORO) "ic_launcher_doro" else "ic_launcher"
+            val enabledAttribute = enabled?.let { "android:enabled=\"$it\"" }.orEmpty()
+            return "<activity-alias android:name=\"$name\" $enabledAttribute $exported android:icon=\"@mipmap/$icon\" " +
+                "android:roundIcon=\"@mipmap/${icon}_round\" android:targetActivity=\"$target\" $extra>$body</activity-alias>"
+        }
+
+        fun notAfterMainActivity(alias: String) =
+            "<activity-alias $alias> is not declared after com.doro.organizer.MainActivity (DEC-119 (3))"
+
+        // In the merged manifest's order: AGP 9.5.1 writes LauncherDoro before LauncherDefault.
+        val DORO_ALIAS = alias(DORO, enabled = "false")
+        val DEFAULT_ALIAS = alias(DEFAULT, enabled = "true")
+
+        // Shaped like the merged release manifest of AGP 9.5.1 plus the FileProvider of security.md § 9.1.
         val VALID_MANIFEST = """
             <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.doro.organizer">
               <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
@@ -276,10 +433,10 @@ class ManifestRulesTest {
               <uses-permission android:name="com.doro.organizer.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
               $APPLICATION_OPEN android:dataExtractionRules="@xml/data_extraction_rules"
                   android:enableOnBackInvokedCallback="true" android:extractNativeLibs="false"
-                  android:fullBackupContent="@xml/backup_rules" android:taskAffinity="">
-                $MAIN_ACTIVITY_OPEN android:exported="true">
-                  $LAUNCHER_FILTER
-                </activity>
+                  android:fullBackupContent="@xml/backup_rules" $RESET_ENABLED_SETTINGS android:taskAffinity="">
+                $MAIN_ACTIVITY
+                $DORO_ALIAS
+                $DEFAULT_ALIAS
                 <provider android:name="com.doro.organizer.BackupFileProvider" android:authorities="com.doro.organizer.fileprovider"
                     android:exported="false" android:grantUriPermissions="true">
                   <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />

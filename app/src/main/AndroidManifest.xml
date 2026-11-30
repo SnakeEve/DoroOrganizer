@@ -19,18 +19,40 @@
         android:name=".DoroApplication"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:resetEnabledSettingsOnAppDataCleared="true"
         android:taskAffinity=""
         tools:targetApi="33">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/Theme.Doro.Starting"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- DEC-119 (3): the launcher entries, after their target. The names are frozen once released (DEC-119). -->
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherDoro"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_doro"
+            android:roundIcon="@mipmap/ic_launcher_doro_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- DEC-68, DEC-83: the share sheet's backups; not exported, read grants per share only. -->
         <provider

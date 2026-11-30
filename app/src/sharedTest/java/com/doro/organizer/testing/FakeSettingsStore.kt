@@ -1,5 +1,6 @@
 package com.doro.organizer.testing
 
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.DraftInsert
 import com.doro.organizer.model.EntityKind
@@ -90,6 +91,8 @@ class FakeSettingsStore(initial: Settings = Settings()) : SettingsStore {
 
     override suspend fun setTheme(theme: AppTheme) = edit { it.copy(theme = theme) }
 
+    override suspend fun setAppIcon(icon: AppIcon) = edit { it.copy(appIcon = icon) }
+
     override suspend fun putDraftInsert(draftKey: String, record: DraftInsert) = update {
         draftInserts = DraftInserts.with(draftInserts, draftKey, record)
     }
@@ -101,7 +104,7 @@ class FakeSettingsStore(initial: Settings = Settings()) : SettingsStore {
         draftInserts = draftInserts.filter { it.first != draftKey }
     }
 
-    // Names each reset field, so the theme stays (DEC-117 (1)).
+    // Names each reset field, so the theme and the app icon stay (DEC-117 (1), DEC-119 (1)).
     override suspend fun resetSecurity() = edit {
         it.copy(
             screenshotProtection = false,
