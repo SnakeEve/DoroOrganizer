@@ -263,7 +263,7 @@ Rules:
 
 | State | Condition | List area shows |
 |---|---|---|
-| Loading | No emission yet for the first `NoteQuery` of this entry (`loading = true`) | Nothing for 500 ms, then a centered indeterminate `CircularProgressIndicator` with content description "Loading" (`a11y_loading`) (`DelayedProgress`, `ui/common`). Never "(No data)" (architecture.md § Layering, rule 2) |
+| Loading | No emission yet for the first `NoteQuery` of this entry (`loading = true`) | Nothing for 500 ms, then a centered indeterminate `CircularProgressIndicator` with content description "Loading" (`a11y_loading`) (`DelayedProgress(modifier, container)`, `ui/common`; the optional `container` wraps the indicator when it appears and defaults to the indicator alone; only the opening moment over the before-unlock picture passes one, its 96 dp panel, section 10.5). Never "(No data)" (architecture.md § Layering, rule 2) |
 | Rows | The latest emission has ≥ 1 row | The rows (section 3.7) |
 | Empty | The latest emission has 0 rows | "(No data)" (`no_data`, verbatim §5) in `bodyLarge`, `onSurfaceVariant`, centered in the list area. Below it, only while `filtersActive`, a `TextButton` "Clear filters" (`action_clear_filters`) |
 
@@ -1679,10 +1679,10 @@ The texts merge into one TalkBack stop (`Modifier.semantics(mergeDescendants = t
   | `Locked`, any resume, with or without a password entry | yes, except over a running fingerprint reset (its progress screen) |
   | `Opening`, `viaPassword` (busy password screen) | yes |
   | `Opening`, plain, right after a screen that showed it (`previous`) | yes |
-  | `Opening` after `Starting`, a progress or an error screen; `viaReset`; `transientError` (the open error) | no |
+  | `Opening` after `Starting`, a progress or an error screen; `viaReset` (it follows the reset's progress screen, so `previous` is false; the formula has no `viaReset` term, DEC-118 (6)); `transientError` (the open error) | no |
   | `Starting`, `Maintenance`, `Corrupt`, `KeyUnavailable` | no |
 
-  The picture fills the window inside the system-bar insets (`windowInsetsPadding(WindowInsets.systemBars)`), center-cropped, at full strength, with no semantics (tag `gate_picture`); behind the bars the theme's `background` stays. With the picture, the logo, title, body, field, buttons and messages sit on one opaque panel, `GatePanel` (an M3 `Surface` in `surface` with `shapes.extraLarge`, tag `gate_panel`), inside the same 400 dp column with a 16 dp margin, 16 dp padding, the 24 dp top spacer and 12 dp spacing; the root is transparent with `contentColor` `onSurface`. At 200 % font the panel scrolls over the fixed picture. A picture that arrives after its screen shows fades in over 200 ms (the lock screen of a cold start; a lock raised after the 10-minute exemption expired). Without a picture every gate screen looks exactly as before. Dialogs (Erase, fingerprint reset, failure dialogs) appear over it as before.
+  The picture fills the window inside the system-bar insets (`windowInsetsPadding(WindowInsets.systemBars)`), center-cropped, at full strength, with no semantics (tag `gate_picture`); behind the bars the theme's `background` stays. With the picture, the logo, title, body, field, buttons and messages sit on one opaque panel, `GatePanel` (an M3 `Surface` in `surface` with `shapes.extraLarge`, tag `gate_panel`), inside the same 400 dp column with a 16 dp margin, 16 dp padding, the 24 dp top spacer and 12 dp spacing; the root is transparent with `contentColor` `onSurface`. `GateColumn` places its column through one `PanelSurface(opaque, modifier, content)` call (`GateLayout.kt`; `GatePanel` is `PanelSurface(opaque = true)`): with the picture the panel, without it a transparent, untagged `RectangleShape` surface with the same margin and no inner padding. So the column keeps its place in the composition when the picture arrives or goes while the screen shows, and a focused field keeps its focus, text and keyboard (DEC-118 (6)). At 200 % font the panel scrolls over the fixed picture. A picture that arrives after its screen shows fades in over 200 ms (the lock screen of a cold start; a lock raised after the 10-minute exemption expired); a picture shown from the screen's first frame does not fade, and one that goes away goes at once. Without a picture every gate screen looks exactly as before (the same pixels and layout, and no `gate_panel`; the semantics tree has the transparent surface's traversal group in addition). Dialogs (Erase, fingerprint reset, failure dialogs) appear over it as before.
 
 | Gate state | Screen |
 |---|---|
@@ -1772,7 +1772,7 @@ In `PASSWORD` mode with the lock on, a usable fingerprint and a valid slot, the 
 - In `NeedsPassword` the screen composes the maintenance status host (section 8.12), which shows a failed erase and a failed fingerprint reset. Over a `Locked` gate it composes the host in lock mode (section 8.12), which shows the same two kinds of failure dialog and nothing else.
 - While the erase runs: from `NeedsPassword` the app shows the maintenance screen "Erasing all data…" (section 10.6). From `Locked(Ready)` or `Locked(Corrupt)` the gate is a fresh `Locked(Maintenance(Erase, …))` (architecture.md T12): the lock screen of section 10.4 with the prompt without a key (section 8.11), and after an unlock the same maintenance screen; an Erase never shows the shell (section 10.6). Afterwards the app lands in the first-run state: an empty, unencrypted database on the All tab, with Restore available in Settings.
 - While a fingerprint reset runs, from either origin, the app shows the maintenance screen "Updating encryption…" (section 10.6) and continues as section 8.15 steps 5 to 7 describe. From `Locked(Ready)` the gate is `Locked(Maintenance(KeyChange, Ready, resetFrom))` meanwhile (architecture.md T12), which renders that same progress screen: no lock screen, no password screen and no prompt, because the reset counts as the unlock (DEC-63; `lockScreenOf` = `Other`, T10 and T46 do not apply).
-- With a before-unlock picture the Scaffold is transparent, the top bar stays opaque, and the content sits on the panel (section 10.1).
+- With a before-unlock picture the Scaffold is transparent, the top bar stays opaque, and the content sits on the panel (section 10.1) with 16 dp inner padding; without it the Scaffold keeps `background`. The content goes through one `PanelSurface` call either way (section 10.1), so a focused button keeps its focus when the picture arrives or goes.
 
 ### 10.4 Lock screen
 
@@ -1803,7 +1803,7 @@ Shown in `Locked` with `password == null`, whatever the `resume` state (DEC-65, 
 | `viaPassword` | The password screen, busy (section 10.2) |
 | `transientError` | Open error screen: `ic_error` in `error` color, title "The database could not be opened" (`gate_open_error_title`), body "Something prevented opening your data, for example full storage, or the app was replaced by an older version. Your data was not changed. Free up space or install the latest version, then try again." (`gate_open_error_body`; an app downgrade, `user_version` above the app's, lands here too, [db-lifecycle.md § Failure classification](db-lifecycle.md#failure-classification)), filled `Button` "Try again" (`action_try_again`), which dispatches `Retry` (architecture.md T20) |
 
-The plain opening moment shows the before-unlock picture only right after a lock or password screen, with its delayed progress indicator on a centered 96 dp panel after 500 ms; the open error (`transientError`) never shows it.
+The plain opening moment shows the before-unlock picture only right after a lock or password screen, with its delayed progress indicator on a centered 96 dp panel after 500 ms (the panel appears with the indicator: `OpeningScreen` passes it as `DelayedProgress`'s `container`, section 3.6); the open error (`transientError`) never shows it.
 
 ### 10.6 Maintenance overlay and screen
 

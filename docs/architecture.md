@@ -161,7 +161,7 @@ com.doro.organizer
     │                 (MessageDialog, restoreErrorText), PasswordBackoff (throttledUntil, currentPasswordMessage) (ui.md § 8.12),
     │                 Backdrops (LocalListPicture, LocalRowContainer, rowContainerColor, ListPicture; DEC-118)
     ├── gate/         gate screens (ui.md § 10), ForgotPasswordViewModel (a gate ViewModel, § SessionGate invariant 2); GatePicture,
-    │                 GatePanel and LocalGatePicture (GateLayout), showsBeforePicture (GateRouting) (DEC-118)
+    │                 GatePanel, PanelSurface and LocalGatePicture (GateLayout), showsBeforePicture (GateRouting) (DEC-118)
     ├── notes/        NoteListScreen, NoteListViewModel, NoteListUiState, PerspectiveSpec, ToggleAnchor, TopAnchor, KeepAnchor (KeptRow, LastLayout), NewNoteReveal (NewNoteWait), NoteListBody (ListPositionHooks), PrimaryAnchor, date filter sheet, batch mode, ListDialogKey (SavedListDialog, savedListDialogOf), entity menu and rename dialog (EntityDialogs: EntityMenuActions, EntityMenu, ShownEntityDialog, RenameEntityDialog, renameFieldValue, capName; DEC-113)
     ├── editor/       EditorScreen (editorFactory), EditorViewModel, EditorUiState, EditorDraft (DraftFields, Baseline,
     │                 EditorSavedState), EditorBody, EditorDialogs, ContentCap, NoteTemplates (BuiltInTemplate, TemplateOutline,
