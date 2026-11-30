@@ -1,6 +1,7 @@
 package com.doro.organizer.ui.settings
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
@@ -8,9 +9,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.doro.organizer.R
+import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.core.external.ExternalRequest
+import com.doro.organizer.core.messages.AppMessages
 import com.doro.organizer.core.messages.UiText
 import com.doro.organizer.core.messages.UserMessage
 import com.doro.organizer.core.result.AppError
@@ -22,8 +25,11 @@ import com.doro.organizer.data.maintenance.MaintenanceOrigin
 import com.doro.organizer.data.maintenance.MaintenanceResult
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
+import com.doro.organizer.model.PictureSlot
 import com.doro.organizer.model.UnlockBackoff
 import com.doro.organizer.model.backupFileName
+import com.doro.organizer.pictures.BackgroundPictures
+import com.doro.organizer.pictures.PictureStatus
 import com.doro.organizer.security.AppLockController
 import com.doro.organizer.security.AuthPurpose
 import com.doro.organizer.security.LockAvailability
@@ -33,6 +39,8 @@ import com.doro.organizer.settings.SettingsStore
 import com.doro.organizer.ui.UiGraph
 import com.doro.organizer.ui.slotErrorMessage
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +52,7 @@ import kotlinx.coroutines.launch
  * without database access, plus the open dialog. [busy]: a call of the open dialog or of a switch runs, so its buttons
  * are disabled (ui.md § 8.1). [dialogError]: the `WrongPassword` or `Throttled` of the open password dialog.
  * [retryAtElapsedMs]: the running password backoff of the settings, clamped as every other reader clamps it.
+ * [pictures]: the picture rows' statuses (ui.md § 9.9).
  */
 data class SettingsUiState(
     val settings: Settings? = null,
@@ -54,18 +63,24 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val dialogError: AppError? = null,
     val message: UserMessage? = null,
+    val pictures: PictureRows? = null,
 ) {
     // Flags, enums and ids only (DEC-70); the settings hold no user data, but their values add nothing to a log.
     override fun toString() = "SettingsUiState(keyMode=$keyMode, dialog=$dialog, busy=$busy, dialogError=$dialogError, " +
-        "message=$message)"
+        "message=$message, pictures=$pictures)"
+}
+
+/** What the picture rows show (ui.md § 9.8): each slot's status and the slot in work, never a bitmap (DEC-118). */
+data class PictureRows(val before: PictureStatus, val after: PictureStatus, val busySlot: PictureSlot?) {
+    override fun toString() = "PictureRows(before=$before, after=$after, busySlot=$busySlot)" // DEC-70
 }
 
 /**
  * Settings (ui.md § 9): backup, restore, the key changes of ui.md § 8.8 with the backup offer of DEC-73, the biometric
- * lock with its password dialogs (ui.md § 8.14, § 8.16), screenshot protection, Encrypt backups and the theme
- * (ui.md § 8.19). Outcomes of `DbMaintenance` operations reach the user through the maintenance status host, never
- * through this ViewModel (ui.md § 2.4). Passwords pass through as arrays the receiver owns and zeroes; none is ever
- * kept here (DEC-64).
+ * lock with its password dialogs (ui.md § 8.14, § 8.16), screenshot protection, Encrypt backups, the theme
+ * (ui.md § 8.19) and the background pictures (ui.md § 9.9). Outcomes of `DbMaintenance` operations reach the user
+ * through the maintenance status host, never through this ViewModel (ui.md § 2.4). Passwords pass through as arrays
+ * the receiver owns and zeroes; none is ever kept here (DEC-64).
  */
 class SettingsViewModel(
     private val handle: SavedStateHandle,
@@ -76,6 +91,10 @@ class SettingsViewModel(
     private val notes: NoteRepository,
     private val external: ExternalActivities,
     private val appTime: AppTime,
+    private val pictures: BackgroundPictures,
+    private val appMessages: AppMessages,
+    private val applicationScope: CoroutineScope,
+    private val dispatchers: AppDispatchers,
 ) : ViewModel() {
     private val state = MutableStateFlow(SettingsUiState(dialog = settingsDialogOf(handle[KEY_DIALOG])))
     val uiState: StateFlow<SettingsUiState> = state.asStateFlow()
@@ -86,6 +105,9 @@ class SettingsViewModel(
      */
     private var themeInFlight: AppTheme? = null
 
+    /** The picture operations of this screen still running: counted up on the main thread, down by their coroutines. */
+    private val pictureOperations = AtomicInteger(0)
+
     init {
         viewModelScope.launch {
             settingsStore.settings.collect { s ->
@@ -94,6 +116,11 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch { maintenance.keyMode.collect { m -> state.update { it.copy(keyMode = m) } } }
+        viewModelScope.launch {
+            pictures.pictures.collect { p ->
+                state.update { it.copy(pictures = PictureRows(p.before.status, p.after.status, p.busySlot)) }
+            }
+        }
     }
 
     /** On every resume: returning from system settings may have changed the biometric inputs (ui.md § 9.1). */
@@ -360,6 +387,51 @@ class SettingsViewModel(
         write(onFailure = { if (themeInFlight == theme) themeInFlight = null }) { settingsStore.setTheme(theme) }
     }
 
+    // Background pictures (ui.md § 9.9, DEC-118)
+
+    /**
+     * "Choose": the system picker for [slot]'s kind, whose result reaches [onPictureDocument] through the inbox.
+     * Ignored while a picture operation of this screen runs: every picture button counts as disabled (SPEC V48).
+     */
+    fun choosePicture(slot: PictureSlot) {
+        if (pictureOperations.get() == 0) external.request(ExternalRequest(pictureKindOf(slot)))
+    }
+
+    /** The picked document for [slot]; null: the picker was cancelled, which shows nothing. */
+    fun onPictureDocument(slot: PictureSlot, source: Uri?) {
+        if (source != null) runPictureOperation(R.string.picture_set) { it.choose(slot, source) }
+    }
+
+    /**
+     * "Remove": deletes [slot]'s copy at once, without a confirmation (DEC-118 (12)(b)). A second tap before the first
+     * remove ended is ignored: the store marks no `busySlot` for a remove, so the button may still be on screen.
+     */
+    fun removePicture(slot: PictureSlot) {
+        if (pictureOperations.get() == 0) runPictureOperation(R.string.picture_removed) { it.remove(slot) }
+    }
+
+    /**
+     * Runs [operation] in `applicationScope`, not `viewModelScope`, and posts its outcome to `AppMessages`, so that it
+     * shows wherever the user is, also after Settings was left (DEC-118 (11)): [done] as a Short snackbar, an error
+     * Long. The coroutine captures only locals, never this ViewModel, which may be cleared before the operation ends.
+     */
+    private fun runPictureOperation(@StringRes done: Int, operation: suspend (BackgroundPictures) -> AppResult<Unit>) {
+        val store = pictures
+        val messages = appMessages
+        val running = pictureOperations.apply { incrementAndGet() }
+        applicationScope.launch(dispatchers.main) {
+            try {
+                val message = when (val result = operation(store)) {
+                    is AppResult.Ok -> UserMessage.of(UiText.Res(done), isError = false)
+                    is AppResult.Err -> UserMessage.error(result.error)
+                }
+                messages.post(message)
+            } finally {
+                running.decrementAndGet()
+            }
+        }
+    }
+
     /**
      * A failed DataStore write is a full disk (`SettingsStore`); the switch keeps showing the stored value, and
      * [onFailure] runs before the message.
@@ -408,6 +480,16 @@ fun settingsFactory(graph: UiGraph, requestedBackup: Boolean) = viewModelFactory
             graph.noteRepository,
             graph.externalActivities,
             graph.appTime,
+            graph.backgroundPictures,
+            graph.appMessages,
+            graph.applicationScope,
+            graph.dispatchers,
         )
     }
+}
+
+/** The picker kind of [slot] (DEC-118 (3)): one launcher per kind. */
+private fun pictureKindOf(slot: PictureSlot): ExternalKind = when (slot) {
+    PictureSlot.BeforeUnlock -> ExternalKind.PictureBeforeUnlock
+    PictureSlot.AfterUnlock -> ExternalKind.PictureAfterUnlock
 }

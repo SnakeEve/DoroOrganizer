@@ -276,7 +276,8 @@ internal val DIALOG_STRINGS: List<TableString> = listOf(
     TableString.Single(
         R.string.erase_body,
         "All notes, people and projects, the encryption key and the security settings will be deleted from " +
-            "this device. This cannot be undone.",
+            "this device. The theme and any background pictures stay; you can remove the pictures in Settings " +
+            "afterwards. This cannot be undone.",
     ),
     TableString.Single(R.string.erase_prompt, "Type %1\$s to confirm"),
     TableString.Single(R.string.erase_word, "ERASE"),

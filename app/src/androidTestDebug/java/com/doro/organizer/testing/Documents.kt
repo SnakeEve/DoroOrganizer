@@ -43,6 +43,8 @@ fun resetRecordingProvider(context: Context) {
     RecordingDocumentsProvider.readFailsInStream = false
     RecordingDocumentsProvider.reportedSize = null
     RecordingDocumentsProvider.sizeUnknown = false
+    RecordingDocumentsProvider.holdReads?.countDown()
+    RecordingDocumentsProvider.holdReads = null
 }
 
 /** A verified backup of the live data at the document [name]; [password] null makes a plaintext backup. */

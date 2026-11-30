@@ -93,7 +93,7 @@ fun NoteRowItem(
         colors = if (selected == true) {
             ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         } else {
-            ListItemDefaults.colors()
+            ListItemDefaults.colors(containerColor = rowContainerColor()) // transparent over a picture (DEC-118 (7))
         },
     )
 }

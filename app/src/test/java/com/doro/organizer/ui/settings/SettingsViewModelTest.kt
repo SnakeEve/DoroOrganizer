@@ -7,10 +7,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.doro.organizer.R
+import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.core.external.ExternalRequest
 import com.doro.organizer.core.external.ExternalResult
+import com.doro.organizer.core.messages.DefaultAppMessages
 import com.doro.organizer.core.messages.UiText
 import com.doro.organizer.core.messages.UserMessage
 import com.doro.organizer.core.result.AppError
@@ -21,18 +23,27 @@ import com.doro.organizer.data.maintenance.MaintenanceResult
 import com.doro.organizer.data.maintenance.MaintenanceStatus
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
+import com.doro.organizer.model.PictureSlot
 import com.doro.organizer.model.UnlockBackoff
+import com.doro.organizer.pictures.PictureSlotState
+import com.doro.organizer.pictures.PictureStatus
+import com.doro.organizer.pictures.Pictures
 import com.doro.organizer.security.AppLockController
 import com.doro.organizer.security.AuthPurpose
 import com.doro.organizer.security.ToggleOutcome
 import com.doro.organizer.settings.Settings
 import com.doro.organizer.testing.FakeAppTime
+import com.doro.organizer.testing.FakeBackgroundPictures
 import com.doro.organizer.testing.FakeSettingsStore
 import com.doro.organizer.testing.unused
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,6 +53,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,9 +62,10 @@ import org.junit.Test
 /**
  * The Settings flows of ui.md § 8.5–§ 8.8, § 8.14, § 8.16 and § 9 that need no `Uri` (the document path is the Compose
  * half, `BackupUiTest`): the plaintext warning before any export, the backup offer of DEC-73 and its return, the
- * inline errors of the password dialogs, the outcomes of the lock toggles, the saved dialog key, and the theme choice
+ * inline errors of the password dialogs, the outcomes of the lock toggles, the saved dialog key, the theme choice
  * of ui.md § 8.19 (I-73: a write only for a theme the store does not hold or is about to hold, only while the dialog
- * is open, and the `StorageFull` message).
+ * is open, and the `StorageFull` message), and the picture rows of ui.md § 9.9 (I-78 (b)), whose `choose` needs a
+ * `Uri` and is `PictureSettingsUiTest`'s.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -63,6 +76,10 @@ class SettingsViewModelTest {
     private val settings = FakeSettingsStore(Settings()).apply { load() }
     // 11:00 UTC on Nov 17 is already Nov 18 at UTC+14: the backup name uses the local date (testing.md L-08).
     private val time = FakeAppTime(Instant.parse("2026-11-17T11:00:00Z"), ZoneOffset.ofHours(14))
+    private val pictures = FakeBackgroundPictures()
+    private val messages = DefaultAppMessages()
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
     private val store = ViewModelStore()
 
     @Before
@@ -71,6 +88,7 @@ class SettingsViewModelTest {
     @After
     fun clear() {
         store.clear()
+        applicationScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -80,7 +98,12 @@ class SettingsViewModelTest {
     ): SettingsViewModel = ViewModelProvider.create(
         store,
         viewModelFactory {
-            initializer { SettingsViewModel(handle, requestedBackup, maintenance, lock, settings, notes, external, time) }
+            initializer {
+                SettingsViewModel(
+                    handle, requestedBackup, maintenance, lock, settings, notes, external, time, pictures, messages,
+                    applicationScope, AppDispatchers(dispatcher, dispatcher, dispatcher),
+                )
+            }
         },
     )[SettingsViewModel::class]
 
@@ -510,6 +533,106 @@ class SettingsViewModelTest {
         store.clear()
         assertEquals(SettingsDialog.Theme, viewModel(handle).dialog)
         assertEquals(0, settings.edits)
+    }
+
+    @Test
+    fun thePictureRows_followTheStore() {
+        val vm = viewModel()
+        assertEquals(PictureRows(PictureStatus.None, PictureStatus.None, busySlot = null), vm.uiState.value.pictures)
+
+        pictures.state.value = Pictures(
+            PictureSlotState(PictureStatus.Unreadable, bitmap = null),
+            PictureSlotState(PictureStatus.Chosen, bitmap = null),
+            busySlot = PictureSlot.AfterUnlock,
+        )
+
+        assertEquals(
+            PictureRows(PictureStatus.Unreadable, PictureStatus.Chosen, busySlot = PictureSlot.AfterUnlock),
+            vm.uiState.value.pictures,
+        )
+    }
+
+    @Test
+    fun choosePicture_requestsThePickerOfItsSlot() {
+        val vm = viewModel()
+        vm.choosePicture(PictureSlot.AfterUnlock)
+        vm.choosePicture(PictureSlot.BeforeUnlock)
+        assertEquals(
+            listOf(ExternalKind.PictureAfterUnlock, ExternalKind.PictureBeforeUnlock),
+            external.requests.map { it.kind },
+        )
+    }
+
+    @Test
+    fun aCancelledPicturePick_doesNothing() {
+        val vm = viewModel()
+        vm.onPictureDocument(PictureSlot.AfterUnlock, null)
+        assertEquals(emptyList<FakeBackgroundPictures.Call>(), pictures.calls)
+        assertEquals(emptyList<UserMessage>(), messages.pending.value)
+        assertNull(vm.uiState.value.message)
+    }
+
+    @Test
+    fun removePicture_postsPictureRemoved_asAShortShellMessage() {
+        val vm = viewModel()
+        vm.removePicture(PictureSlot.AfterUnlock)
+
+        assertEquals(listOf(FakeBackgroundPictures.Call.Remove(PictureSlot.AfterUnlock)), pictures.calls)
+        val message = messages.pending.value.single()
+        assertEquals(UiText.Res(R.string.picture_removed), message.text)
+        assertFalse("Short", message.isError)
+        assertNull("not the screen's own message", vm.uiState.value.message)
+    }
+
+    @Test
+    fun aFailedRemove_postsItsError_asALongShellMessage() {
+        pictures.onRemove = { AppResult.Err(AppError.FileAccess) }
+        val vm = viewModel()
+        vm.removePicture(PictureSlot.AfterUnlock)
+
+        val message = messages.pending.value.single()
+        assertEquals(UiText.Error(AppError.FileAccess), message.text)
+        assertTrue("Long", message.isError)
+    }
+
+    @Test
+    fun aViewModelClearedWhileARemoveRuns_stillPostsExactlyOneOutcome() {
+        val done = CompletableDeferred<AppResult<Unit>>()
+        pictures.onRemove = { done.await() }
+        viewModel().removePicture(PictureSlot.AfterUnlock)
+        store.clear()
+        assertEquals("still running", emptyList<UserMessage>(), messages.pending.value)
+
+        done.complete(AppResult.Ok(Unit))
+
+        assertEquals(listOf(UiText.Res(R.string.picture_removed)), messages.pending.value.map { it.text })
+    }
+
+    @Test
+    fun whileARemoveRuns_furtherPictureTapsAreIgnored_andOneOutcomeIsPosted() {
+        val done = CompletableDeferred<AppResult<Unit>>()
+        pictures.onRemove = { done.await() }
+        val vm = viewModel()
+        vm.removePicture(PictureSlot.AfterUnlock)
+
+        vm.removePicture(PictureSlot.AfterUnlock)
+        vm.choosePicture(PictureSlot.AfterUnlock)
+        done.complete(AppResult.Ok(Unit))
+
+        assertEquals(listOf(FakeBackgroundPictures.Call.Remove(PictureSlot.AfterUnlock)), pictures.calls)
+        assertEquals(emptyList<ExternalRequest>(), external.requests)
+        assertEquals(listOf(UiText.Res(R.string.picture_removed)), messages.pending.value.map { it.text })
+
+        vm.removePicture(PictureSlot.AfterUnlock)
+        assertEquals("taken again once the first ended", 2, pictures.calls.size)
+    }
+
+    @Test
+    fun aPicturePickerThatCannotOpen_showsTheFileAccessText() {
+        val vm = viewModel()
+        vm.onLaunchFailed(ExternalKind.PictureAfterUnlock)
+        assertEquals(UiText.Error(AppError.FileAccess), vm.uiState.value.message?.text)
+        assertEquals(true, vm.uiState.value.message?.isError)
     }
 
     private class ScriptedMaintenance : DbMaintenance by unused() {

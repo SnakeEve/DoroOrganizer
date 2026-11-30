@@ -13,13 +13,20 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.doro.organizer.model.KeyMode
+import com.doro.organizer.model.PictureSlot
+import com.doro.organizer.pictures.PictureSlotState
+import com.doro.organizer.pictures.PictureStatus
+import com.doro.organizer.pictures.Pictures
 import com.doro.organizer.security.BiometricAvailability
 import com.doro.organizer.security.LockAvailability
 import com.doro.organizer.security.SlotState
@@ -36,6 +43,7 @@ import com.doro.organizer.ui.LocalUiGraph
 import com.doro.organizer.ui.theme.DoroTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -43,9 +51,10 @@ import org.junit.runner.RunWith
  * The order of the Settings sections (ui.md § 9.1) and the rows of § 9.3–§ 9.5 (DEC-72) from the committed key mode,
  * the settings and the biometric availability, all scripted: the encryption switch and the startup-password rows per
  * mode, the biometric row per availability with its enrollment and slot "Set up" buttons, the Recents hints of
- * API 28–32, Encrypt backups forced on while the database is encrypted, and the no-screen-lock card. The flows behind
- * the rows are `SettingsViewModelTest`, `BackupUiTest`, `RestoreUiTest`, `SettingsLockUiTest` and
- * `ThemeSettingsUiTest`.
+ * API 28–32, Encrypt backups forced on while the database is encrypted, and the no-screen-lock card; the "Picture
+ * after unlock" row of § 9.9 from the scripted pictures' state (testing.md I-78 (b), DEC-118) and the place of the
+ * Appearance rows (I-73). The flows behind the rows are `SettingsViewModelTest`, `BackupUiTest`, `RestoreUiTest`,
+ * `SettingsLockUiTest`, `ThemeSettingsUiTest` and `PictureSettingsUiTest`.
  */
 @RunWith(AndroidJUnit4::class)
 class SettingsRowsUiTest : ScriptedGateComposeTest() {
@@ -219,6 +228,107 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
         assertEquals("distinct tops of $headers", headers.size, tops.toSet().size)
     }
 
+    /** ui.md § 9.1: last Security row < Appearance < Theme < Picture after unlock < About (I-73, SPEC T42). */
+    @Test
+    fun theAppearanceRows_followTheOrderOfTheLayout() {
+        openSettings()
+        ui.awaitTag(PICTURE_AFTER)
+        val tops = listOf(
+            "Encrypt backups" to compose.onNodeWithTag(ENCRYPT_BACKUPS).unclippedTop(),
+            SECTION_APPEARANCE to compose.onNode(hasHeadingText(SECTION_APPEARANCE)).unclippedTop(),
+            "Theme" to compose.onNodeWithTag(THEME).unclippedTop(),
+            PICTURE_AFTER_TITLE to compose.onNodeWithTag(PICTURE_AFTER).unclippedTop(),
+            SECTION_ABOUT to compose.onNode(hasHeadingText(SECTION_ABOUT)).unclippedTop(),
+        )
+        val inLayoutOrder = tops.sortedBy { it.second }.map { it.first }
+        assertEquals("rows in the order of the layout", inLayoutOrder, tops.map { it.first })
+        assertEquals("distinct tops", tops.size, tops.map { it.second }.toSet().size)
+    }
+
+    /** I-78 (b): no picture, a picture, an unreadable copy; "Remove" only while a copy exists. */
+    @Test
+    fun thePictureAfterUnlockRow_showsItsSlotsState_andRemoveOnlyWhileACopyExists() {
+        openSettings()
+        pictureRow().assert(hasText(PICTURE_AFTER_TITLE)).assert(hasText(NO_PICTURE)).assert(hasText(AFTER_SUMMARY))
+            .assert(hasText(STORAGE_NOTE))
+        compose.onNodeWithTag(CHOOSE_AFTER).assertIsEnabled()
+        compose.onNodeWithTag(REMOVE_AFTER).assertDoesNotExist()
+
+        scene.pictures.state.value = picturesWith(after = PictureStatus.Chosen)
+        ui.awaitTag(REMOVE_AFTER)
+        pictureRow().assert(hasText(YOUR_PICTURE))
+        compose.onNodeWithText(NO_PICTURE).assertDoesNotExist()
+        compose.onNodeWithTag(REMOVE_AFTER).assertIsEnabled()
+
+        scene.pictures.state.value = picturesWith(after = PictureStatus.Unreadable)
+        compose.waitUntil(GateUi.TIMEOUT_MS) { ui.countText(UNREADABLE) > 0 }
+        compose.onNodeWithTag(REMOVE_AFTER).assertIsEnabled()
+
+        scene.pictures.state.value = picturesWith(after = PictureStatus.None)
+        compose.waitUntil(GateUi.TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(REMOVE_AFTER)).fetchSemanticsNodes().isEmpty()
+        }
+        pictureRow().assert(hasText(NO_PICTURE))
+    }
+
+    /** ui.md § 9.1: the row appears once its slot has been read, independently of the other rows. */
+    @Test
+    fun thePictureAfterUnlockRow_waitsUntilItsSlotIsRead() {
+        scene.pictures.state.value = Pictures.UNKNOWN
+        openSettings()
+        ui.awaitTag(THEME)
+        compose.onNodeWithTag(PICTURE_AFTER).assertDoesNotExist()
+
+        scene.pictures.state.value = picturesWith(after = PictureStatus.None)
+        ui.awaitTag(PICTURE_AFTER)
+    }
+
+    /** I-78 (b): "Copying the picture…" only on the row of the slot in work; every picture button disabled then. */
+    @Test
+    fun whileAPictureOperationRuns_onlyItsRowSaysCopying_andEveryPictureButtonIsDisabled() {
+        scene.pictures.state.value = picturesWith(after = PictureStatus.Chosen, busySlot = PictureSlot.AfterUnlock)
+        openSettings()
+        pictureRow().assert(hasText(COPYING))
+        compose.onNodeWithText(YOUR_PICTURE).assertDoesNotExist()
+        compose.onNodeWithTag(CHOOSE_AFTER).assertIsNotEnabled()
+        compose.onNodeWithTag(REMOVE_AFTER).assertIsNotEnabled()
+
+        // The other slot in work: this row keeps its own state line, and its buttons stay disabled.
+        scene.pictures.state.value = picturesWith(after = PictureStatus.Chosen, busySlot = PictureSlot.BeforeUnlock)
+        compose.waitUntil(GateUi.TIMEOUT_MS) { ui.countText(YOUR_PICTURE) > 0 }
+        compose.onNodeWithText(COPYING).assertDoesNotExist()
+        compose.onNodeWithTag(CHOOSE_AFTER).assertIsNotEnabled()
+        compose.onNodeWithTag(REMOVE_AFTER).assertIsNotEnabled()
+
+        scene.pictures.state.value = picturesWith(after = PictureStatus.Chosen)
+        compose.waitUntil(GateUi.TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(CHOOSE_AFTER) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(REMOVE_AFTER).assertIsEnabled()
+    }
+
+    /** I-78 (b), ui.md § 12.2: the row's texts are one node; each button is its own, named, with a 48 dp target. */
+    @Test
+    fun thePictureButtons_areTheirOwnNamedStops_withTouchTargets() {
+        scene.pictures.state.value = picturesWith(after = PictureStatus.Chosen)
+        openSettings()
+        val row = pictureRow().assertHasNoClickAction().fetchSemanticsNode()
+        val choose = compose.onNodeWithContentDescription(A11Y_CHOOSE_AFTER).performScrollTo().assertTouchTarget()
+        val remove = compose.onNodeWithContentDescription(A11Y_REMOVE_AFTER).performScrollTo().assertTouchTarget()
+        choose.assert(hasTestTag(CHOOSE_AFTER)).assert(hasText(CHOOSE))
+        remove.assert(hasTestTag(REMOVE_AFTER)).assert(hasText(REMOVE))
+        assertNotEquals("Choose is not merged into the row", row.id, choose.fetchSemanticsNode().id)
+        assertNotEquals("Remove is not merged into the row", row.id, remove.fetchSemanticsNode().id)
+    }
+
+    private fun picturesWith(after: PictureStatus, busySlot: PictureSlot? = null) = Pictures(
+        PictureSlotState(PictureStatus.None, bitmap = null),
+        PictureSlotState(after, bitmap = null),
+        busySlot,
+    )
+
+    private fun pictureRow(): SemanticsNodeInteraction = row(PICTURE_AFTER)
+
     private fun available(biometric: BiometricAvailability, slot: SlotState = SlotState.NotUsed) =
         LockAvailability(biometric, deviceSecure = true, slot)
 
@@ -250,6 +360,10 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
         const val SCREENSHOT = "settings_screenshot"
         const val ENCRYPT_BACKUPS = "settings_encrypt_backups"
         const val NO_SCREEN_LOCK = "settings_no_screen_lock"
+        const val THEME = "settings_theme"
+        const val PICTURE_AFTER = "settings_picture_after"
+        const val CHOOSE_AFTER = "picture_choose_after"
+        const val REMOVE_AFTER = "picture_remove_after"
 
         // Literals copied from ui.md § 11.
         const val SECTION_BACKUP = "Backup and restore"
@@ -277,6 +391,17 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
         const val SLOT_SETUP_TITLE = "Set up fingerprint unlock?"
         const val ENCRYPT_BACKUPS_SUMMARY = "Protect backup files with a separate password"
         const val ENCRYPT_BACKUPS_FORCED = "Always on while the database is encrypted"
+        const val PICTURE_AFTER_TITLE = "Picture after unlock"
+        const val NO_PICTURE = "No picture"
+        const val YOUR_PICTURE = "Your picture"
+        const val COPYING = "Copying the picture…"
+        const val UNREADABLE = "The picture could not be shown. Choose it again or remove it."
+        const val AFTER_SUMMARY = "Shows faintly behind the lists of the five tabs."
+        const val STORAGE_NOTE = "Kept on this phone without the app's encryption, and not in backups."
+        const val CHOOSE = "Choose"
+        const val REMOVE = "Remove"
+        const val A11Y_CHOOSE_AFTER = "Choose the picture after unlock"
+        const val A11Y_REMOVE_AFTER = "Remove the picture after unlock"
         const val NO_SCREEN_LOCK_TEXT = "This device has no screen lock, so anyone holding it can open its apps. Set " +
             "a screen lock in system settings, or use a startup password."
     }

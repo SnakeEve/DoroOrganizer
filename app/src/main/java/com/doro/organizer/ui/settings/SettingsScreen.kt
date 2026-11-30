@@ -39,6 +39,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.doro.organizer.R
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.model.KeyMode
+import com.doro.organizer.model.PictureSlot
+import com.doro.organizer.pictures.PictureStatus
 import com.doro.organizer.security.BiometricAvailability
 import com.doro.organizer.security.SlotState
 import com.doro.organizer.session.GateState
@@ -54,11 +56,14 @@ import com.doro.organizer.ui.navigation.Navigator
 /** The widest the Settings column grows (ui.md § 9.1). */
 private val SETTINGS_MAX_WIDTH = 720.dp
 
+/** The picker kinds this screen requests, whose launch failures it shows. */
+private val DOCUMENT_KINDS = setOf(ExternalKind.Backup, ExternalKind.Restore, ExternalKind.PictureAfterUnlock)
+
 /**
- * The Settings screen (ui.md § 9). It consumes the `Backup` and `Restore` results of `ExternalActivities` while it is
- * the top entry, which also means the gate is not locked (architecture.md § Result launchers). Its own dialogs give
- * way to a dialog of the maintenance status host and to the maintenance overlay. [startBackup]: opened by "Back up
- * now" of the kekBroken notice, so "Backup all data" runs once (ui.md § 2.4).
+ * The Settings screen (ui.md § 9). It consumes the `Backup`, `Restore` and `PictureAfterUnlock` results of
+ * `ExternalActivities` while it is the top entry, which also means the gate is not locked (architecture.md § Result
+ * launchers). Its own dialogs give way to a dialog of the maintenance status host and to the maintenance overlay.
+ * [startBackup]: opened by "Back up now" of the kekBroken notice, so "Backup all data" runs once (ui.md § 2.4).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,11 +124,10 @@ private fun DocumentResults(graph: UiGraph, vm: SettingsViewModel, isTop: Boolea
         if (!isTop) return@LaunchedEffect
         external.take(ExternalKind.Backup)?.let { vm.onBackupDocument(it.uri) }
         external.take(ExternalKind.Restore)?.let { vm.onRestoreDocument(it.uri) }
+        external.take(ExternalKind.PictureAfterUnlock)?.let { vm.onPictureDocument(PictureSlot.AfterUnlock, it.uri) }
     }
     LaunchedEffect(external) {
-        external.failures.collect { kind ->
-            if (kind == ExternalKind.Backup || kind == ExternalKind.Restore) vm.onLaunchFailed(kind)
-        }
+        external.failures.collect { kind -> if (kind in DOCUMENT_KINDS) vm.onLaunchFailed(kind) }
     }
     LaunchedEffect(vm) { vm.startRequestedBackup() }
 }
@@ -267,18 +271,25 @@ private fun BiometricRow(state: SettingsUiState, mode: KeyMode, oldRecents: Bool
     }
 }
 
-/** The Theme row (ui.md § 9.1, DEC-117 (7)): it names the stored theme, so it waits for the settings. */
+/**
+ * The Theme row (ui.md § 9.1, DEC-117 (7)), which names the stored theme and so waits for the settings, then the
+ * "Picture after unlock" row (DEC-118), which waits until its slot has been read.
+ */
 @Composable
 private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
     SectionHeader(stringResource(R.string.settings_section_appearance))
-    val settings = state.settings ?: return
-    ActionRow(
-        R.drawable.ic_palette,
-        stringResource(R.string.theme_title),
-        stringResource(themeName(settings.theme)),
-        "settings_theme",
-        vm::openTheme,
-    )
+    state.settings?.let { settings ->
+        ActionRow(
+            R.drawable.ic_palette,
+            stringResource(R.string.theme_title),
+            stringResource(themeName(settings.theme)),
+            "settings_theme",
+            vm::openTheme,
+        )
+    }
+    state.pictures?.takeIf { it.after != PictureStatus.Unknown }?.let { rows ->
+        PictureRow(AFTER_UNLOCK_ROW, rows, onChoose = vm::choosePicture, onRemove = vm::removePicture)
+    }
 }
 
 @Composable

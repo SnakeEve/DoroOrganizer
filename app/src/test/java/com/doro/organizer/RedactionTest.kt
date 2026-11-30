@@ -79,6 +79,8 @@ import com.doro.organizer.ui.notes.FilterDimension
 import com.doro.organizer.ui.notes.NoteListUiState
 import com.doro.organizer.ui.notes.PerspectiveSpec
 import com.doro.organizer.ui.notes.Primary
+import com.doro.organizer.ui.settings.PictureRows
+import com.doro.organizer.ui.settings.SettingsUiState
 import java.time.LocalDate
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -563,17 +565,21 @@ class RedactionTest {
 
     /**
      * L-58 (a) (DEC-118 (9)): the picture types print statuses, sizes and the busy slot only, never a picture, a Uri or
-     * a name. None of them holds a text field to plant [SENTINEL] in; `ExternalResult` with a picture kind is
-     * `RedactionUriTest`'s, which needs a Uri.
+     * a name; so do the Settings rows' `PictureRows` (T42) and the Settings state that holds them. None of them holds
+     * a text field to plant [SENTINEL] in; `ExternalResult` with a picture kind is `RedactionUriTest`'s, which needs a
+     * Uri.
      */
     @Test
     fun pictureTypes_printStatusesAndSizesOnly() {
         val chosen = PictureSlotState(PictureStatus.Chosen, bitmap = null)
+        val rows = PictureRows(PictureStatus.Chosen, PictureStatus.None, busySlot = PictureSlot.AfterUnlock)
         val printed = listOf(
             chosen,
             Pictures(chosen, PictureSlotState(PictureStatus.Unreadable, null), busySlot = PictureSlot.AfterUnlock),
             PixelSize(2079, 2772),
             AppError.InvalidPicture(PictureRejection.UnsupportedFormat),
+            rows,
+            SettingsUiState(pictures = rows),
         ).map { it.toString() }
 
         assertEquals(
@@ -582,6 +588,9 @@ class RedactionTest {
                 "Pictures(before=Chosen, after=Unreadable, busySlot=AfterUnlock)",
                 "PixelSize(2079x2772)",
                 "InvalidPicture(reason=UnsupportedFormat)",
+                "PictureRows(before=Chosen, after=None, busySlot=AfterUnlock)",
+                "SettingsUiState(keyMode=null, dialog=null, busy=false, dialogError=null, message=null, " +
+                    "pictures=PictureRows(before=Chosen, after=None, busySlot=AfterUnlock))",
             ),
             printed,
         )

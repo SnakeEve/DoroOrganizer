@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.doro.organizer.MainActivity
+import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.session.GateState
 import java.util.concurrent.CountDownLatch
@@ -21,8 +22,9 @@ import org.junit.Rule
  * `SessionGate`, `AppLockController` and `DbMaintenance`, so a test sets any gate state, availability or maintenance
  * status directly; no database, key-state or Keystore is touched. The time, the settings (loaded) and the process
  * lifecycle are fakes, and every announcement is recorded in [announcements]. [hasAnyData] answers
- * `NoteRepository.hasAnyData()`, and [launchFailures] stands for the launch failures of `ExternalActivities`.
- * With [settingsRead] false the settings never emit, as before the first DataStore read.
+ * `NoteRepository.hasAnyData()`, and [launchFailures] stands for the launch failures of `ExternalActivities`. The
+ * background pictures are [pictures], whose state the test sets (DEC-118): no picture file is read. With
+ * [settingsRead] false the settings never emit, as before the first DataStore read.
  */
 class ScriptedGateScene(settingsRead: Boolean = true) {
     val gate = ScriptedSessionGate(GateState.Starting(authenticated = false))
@@ -38,6 +40,15 @@ class ScriptedGateScene(settingsRead: Boolean = true) {
     /** Emitting `kind` reports a launch of `kind` that could not open; the real launch failures are not forwarded. */
     val launchFailures = MutableSharedFlow<ExternalKind>(extraBufferCapacity = 1)
 
+    /** The pictures' store; both slots hold no picture until the test sets [FakeBackgroundPictures.state]. */
+    val pictures = FakeBackgroundPictures()
+
+    /**
+     * Wraps the app's launchers under the scripted launch failures, for a test that plants a waiting result
+     * ([PlantedInbox]); set it in the test's constructor, before the rules run.
+     */
+    var wrapExternalActivities: ((ExternalActivities) -> ExternalActivities)? = null
+
     val app = DoroAppRule(autoStart = false) {
         appTime = time
         settingsStore = settings
@@ -47,7 +58,10 @@ class ScriptedGateScene(settingsRead: Boolean = true) {
         dbMaintenance = maintenance
         wrapAnnouncer = announcements::wrap
         wrapNoteRepository = { real -> ScriptedDataCheck(real) { hasAnyData } }
-        wrapExternalActivities = { real -> ScriptedLaunchFailures(real, launchFailures) }
+        wrapExternalActivities = { real ->
+            ScriptedLaunchFailures(this@ScriptedGateScene.wrapExternalActivities?.invoke(real) ?: real, launchFailures)
+        }
+        backgroundPictures = pictures
     }
 
     private var scenario: ActivityScenario<MainActivity>? = null

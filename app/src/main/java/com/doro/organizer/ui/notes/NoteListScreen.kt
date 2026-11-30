@@ -20,10 +20,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,6 +63,9 @@ import com.doro.organizer.ui.common.DateFormats
 import com.doro.organizer.ui.common.DelayedProgress
 import com.doro.organizer.ui.common.EntityPicker
 import com.doro.organizer.ui.common.EntityPickerViewModel
+import com.doro.organizer.ui.common.ListPicture
+import com.doro.organizer.ui.common.LocalListPicture
+import com.doro.organizer.ui.common.LocalRowContainer
 import com.doro.organizer.ui.common.MessageEffect
 import com.doro.organizer.ui.common.MonthGrid
 import com.doro.organizer.ui.common.PICKER_RESULT
@@ -72,6 +78,7 @@ import com.doro.organizer.ui.navigation.LocalIsTopEntry
 import com.doro.organizer.ui.navigation.Navigator
 import com.doro.organizer.ui.navigation.PickerKey
 import com.doro.organizer.ui.navigation.SettingsKey
+import com.doro.organizer.ui.theme.veilAlphaOf
 
 /** Builds the list's ViewModel in the tab root's entry (architecture.md § Lifetimes). */
 fun noteListFactory(graph: UiGraph, spec: PerspectiveSpec) = viewModelFactory {
@@ -100,7 +107,8 @@ private fun entityPickerFactory(graph: UiGraph, kind: EntityKind) = viewModelFac
  * selection mode. [leaveCount] grows when the user leaves this tab, which ends selection mode; [reselectCount] grows
  * when the user taps this tab while it is current, which scrolls the list to the top (ui.md § 2.1). Rows, the create
  * button, the entity chips, the title button and "Associate" open their destinations through [navigator]; the
- * pickers' results come back through the result bus (ui.md § 7.7).
+ * pickers' results come back through the result bus (ui.md § 7.7). Behind its content lies the after-unlock picture
+ * under the veil of the Scaffold's own `background`, and unselected rows are then transparent (DEC-118 (7)).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,6 +183,10 @@ fun NoteListScreen(perspective: Perspective, leaveCount: Int, reselectCount: Int
     // Hidden in selection mode (DEC-36) and until Individual or Project has decided between picker and list.
     val fabShown = !state.selecting && state.primary != Primary.Loading
     val bottomPadding = if (fabShown) FAB_CLEARANCE else 0.dp
+    val picture = LocalListPicture.current
+    val colors = MaterialTheme.colorScheme
+    val veil = remember(colors) { veilAlphaOf(colors) }
+    val drawn = picture != null && veil < 1f
 
     Scaffold(
         modifier = Modifier
@@ -243,21 +255,27 @@ fun NoteListScreen(perspective: Perspective, leaveCount: Int, reselectCount: Int
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            when {
-                state.primary == Primary.Loading -> DelayedProgress(Modifier.fillMaxSize())
-                pickerShown -> PickerBody(
-                    kind = checkNotNull(spec.primaryKind),
-                    picker = checkNotNull(picker),
-                    onPick = vm::choosePrimary,
-                    searchFocus = pickerFocus,
-                    listState = pickerListState,
-                    topAnchor = pickerTopAnchor,
-                    bottomPadding = bottomPadding,
-                )
-                else -> ListContent(
-                    state, vm, graph, formats, listState, navigator, bottomPadding, position, primaryAnchor,
-                )
+        // The Scaffold's container stays the M3 default `background`: the picture at 1 − veil over it is the veil.
+        Box(Modifier.fillMaxSize()) {
+            ListPicture(picture, alpha = 1f - veil)
+            CompositionLocalProvider(LocalRowContainer provides if (drawn) Color.Transparent else Color.Unspecified) {
+                Column(Modifier.padding(padding).fillMaxSize()) {
+                    when {
+                        state.primary == Primary.Loading -> DelayedProgress(Modifier.fillMaxSize())
+                        pickerShown -> PickerBody(
+                            kind = checkNotNull(spec.primaryKind),
+                            picker = checkNotNull(picker),
+                            onPick = vm::choosePrimary,
+                            searchFocus = pickerFocus,
+                            listState = pickerListState,
+                            topAnchor = pickerTopAnchor,
+                            bottomPadding = bottomPadding,
+                        )
+                        else -> ListContent(
+                            state, vm, graph, formats, listState, navigator, bottomPadding, position, primaryAnchor,
+                        )
+                    }
+                }
             }
         }
     }

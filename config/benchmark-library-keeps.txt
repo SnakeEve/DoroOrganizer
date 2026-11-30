@@ -762,3 +762,12 @@ boolean kotlin.jvm.internal.Intrinsics.areEqual(java.lang.Object,java.lang.Objec
 # SPEC T40, the same regrouping: the release app keeps this one only as a static moved into another class
 # (CollectionsKt__IterablesKt); the test code's lateinit properties call it.
 void kotlin.jvm.internal.Intrinsics.throwUninitializedPropertyAccessException(java.lang.String)
+# SPEC T42 (2026-12-01), an app change: with the after-unlock picture and the Settings picture row, the release app
+# keeps CoroutineContext$Element$DefaultImpls in no class of its own and inlines its members at every call (HEAD
+# 825f886 passes the gate, T42's tree with no test change fails it); ApplicationScopeRule's CoroutineExceptionHandler,
+# an object built in the test code, calls them.
+kotlin.coroutines.CoroutineContext kotlin.coroutines.CoroutineContext$Element$DefaultImpls.minusKey(kotlin.coroutines.CoroutineContext$Element,kotlin.coroutines.CoroutineContext$Key)
+# SPEC T42, the same inlining: the test code's CoroutineExceptionHandler calls it.
+kotlin.coroutines.CoroutineContext kotlin.coroutines.CoroutineContext$Element$DefaultImpls.plus(kotlin.coroutines.CoroutineContext$Element,kotlin.coroutines.CoroutineContext)
+# SPEC T42, the same inlining: the test code's CoroutineExceptionHandler calls it.
+kotlin.coroutines.CoroutineContext$Element kotlin.coroutines.CoroutineContext$Element$DefaultImpls.get(kotlin.coroutines.CoroutineContext$Element,kotlin.coroutines.CoroutineContext$Key)

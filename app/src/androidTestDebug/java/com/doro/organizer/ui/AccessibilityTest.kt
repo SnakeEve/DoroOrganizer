@@ -27,6 +27,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.doro.organizer.model.EntityKind
+import com.doro.organizer.pictures.PictureSlotState
+import com.doro.organizer.pictures.PictureStatus
+import com.doro.organizer.pictures.Pictures
 import com.doro.organizer.security.FingerprintAvailability
 import com.doro.organizer.security.SlotOffer
 import com.doro.organizer.session.GateState
@@ -60,9 +63,9 @@ import org.junit.runner.RunWith
  * screens and every dialog, sheet and menu has a touch target of at least 48 × 48 dp; at 200 % font scale the spec
  * strings stay displayed, the create button and the checkboxes stay reachable, and the buttons of the fingerprint
  * set-up offer, the kekBroken notice and the recovery screens' "Restore from backup" stay whole, and so do People's
- * overflow menu and its rename dialog (DEC-113); a row is one merged node and its checkbox a separate node with
- * `Role.Checkbox`. The font scale is set in the activity's configuration (`atFontScale`), which also reaches the
- * dialog windows.
+ * overflow menu and its rename dialog (DEC-113), and the Settings row "Picture after unlock" (DEC-118); a row is one
+ * merged node and its checkbox a separate node with `Role.Checkbox`. The font scale is set in the activity's
+ * configuration (`atFontScale`), which also reaches the dialog windows.
  *
  * testing.md I-68 (DEC-116; ui.md § 8.1, § 12.2): the title of every dialog and sheet window that `visitListWindows`,
  * `visitShellDialogs` and `dialogCatalog` open is a heading, so TalkBack's heading navigation reaches it.
@@ -301,6 +304,40 @@ class AccessibilityTest {
             assertWholeButton(RESTORE_FROM_BACKUP, inside = RECOVERY_RESTORE)
         }
 
+        /** The sweep over Settings with the "Picture after unlock" row and both its buttons (SPEC T42). */
+        @Test
+        fun settingsWithThePictureRow_everyClickable_hasA48dpTouchTarget() {
+            openSettingsWithAPicture()
+            ui.assertEveryClickableHasATouchTarget("Settings with the picture row")
+        }
+
+        /** ui.md § 9.9: at 200 % the picture row's texts wrap whole, and "Choose" and "Remove" stay whole. */
+        @Test
+        fun atTwiceTheFontScale_thePictureRow_staysWholeAndReachable() = atFontScale(2f) {
+            openSettingsWithAPicture()
+            for (text in listOf(PICTURE_AFTER, YOUR_PICTURE, AFTER_SUMMARY, STORAGE_NOTE)) {
+                val inRow = hasText(text) and hasAnyAncestor(hasTestTag(PICTURE_ROW))
+                val node = compose.onNode(inRow, useUnmergedTree = true)
+                assertWhole(node.performScrollTo().assertIsDisplayed().textLayout())
+            }
+            for ((tag, label) in listOf(CHOOSE_AFTER to CHOOSE, REMOVE_AFTER to REMOVE)) {
+                compose.onNodeWithTag(tag).performScrollTo()
+                assertWholeButton(label, inside = tag)
+            }
+        }
+
+        private fun openSettingsWithAPicture() {
+            scene.pictures.state.value = Pictures(
+                PictureSlotState(PictureStatus.None, bitmap = null),
+                PictureSlotState(PictureStatus.Chosen, bitmap = null),
+                busySlot = null,
+            )
+            scene.launch(GateState.Ready)
+            ui.awaitShell()
+            compose.onNodeWithTag(SETTINGS_ACTION).performClick()
+            ui.awaitTag(PICTURE_ROW)
+        }
+
         /** A dialog with three password fields stays usable at 200 %: its scrolling body reaches every field. */
         @Test
         fun atTwiceTheFontScale_aKeyChangeDialog_reachesEveryFieldAndItsButtons() = atFontScale(2f) {
@@ -331,6 +368,10 @@ class AccessibilityTest {
             const val SLOT_OFFER_SETUP = "slot_offer_setup"
             const val SLOT_OFFER_DISMISS = "slot_offer_dismiss"
             const val RECOVERY_RESTORE = "recovery_restore"
+            const val SETTINGS_ACTION = "action_settings"
+            const val PICTURE_ROW = "settings_picture_after"
+            const val CHOOSE_AFTER = "picture_choose_after"
+            const val REMOVE_AFTER = "picture_remove_after"
 
             val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
 
@@ -344,6 +385,12 @@ class AccessibilityTest {
             const val RESTORE_FROM_BACKUP = "Restore from backup"
             const val CHANGE_PASSWORD = "Change password"
             const val CANCEL = "Cancel"
+            const val PICTURE_AFTER = "Picture after unlock"
+            const val YOUR_PICTURE = "Your picture"
+            const val AFTER_SUMMARY = "Shows faintly behind the lists of the five tabs."
+            const val STORAGE_NOTE = "Kept on this phone without the app's encryption, and not in backups."
+            const val CHOOSE = "Choose"
+            const val REMOVE = "Remove"
         }
     }
 

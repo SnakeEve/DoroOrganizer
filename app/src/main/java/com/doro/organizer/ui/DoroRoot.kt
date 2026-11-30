@@ -3,23 +3,27 @@ package com.doro.organizer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.session.GateState
 import com.doro.organizer.session.showsContent
+import com.doro.organizer.ui.common.LocalListPicture
 import com.doro.organizer.ui.gate.GateScreen
 import com.doro.organizer.ui.gate.MaintenanceOverlay
 
 /**
  * One screen per gate state (architecture.md § Rendering): the content only while `showsContent()`, every other state
  * through [GateScreen], which receives the graph as a [GateGraph] only (DEC-66, DEC-90). The content keeps its state
- * in the [DataEpochScope] of the current data epoch, which a data reset replaces (architecture.md § Data reset).
+ * in the [DataEpochScope] of the current data epoch, which a data reset replaces (architecture.md § Data reset), and
+ * gets the after-unlock picture as [LocalListPicture] (DEC-118 (7)).
  */
 @Composable
 fun DoroRoot(graph: UiGraph = LocalUiGraph.current) {
@@ -36,6 +40,8 @@ fun DoroRoot(graph: UiGraph = LocalUiGraph.current) {
         // Its id names a note of the replaced data (DEC-58, DEC-110).
         graph.newNoteMarker.clear()
     }
+    // The second stated exception of Layering rule 1 (architecture.md, DEC-118).
+    val pictures by graph.backgroundPictures.pictures.collectAsState()
     if (gate.showsContent()) {
         val maintenance = gate as? GateState.Maintenance // origin Ready and not an Erase: showsContent implies it
         Box(Modifier.fillMaxSize()) {
@@ -50,7 +56,11 @@ fun DoroRoot(graph: UiGraph = LocalUiGraph.current) {
                     } else {
                         Modifier
                     }
-                    Box(Modifier.fillMaxSize().then(blocked)) { MainContent(graph, epoch) }
+                    val listPicture = pictures.after.bitmap?.let { remember(it) { it.asImageBitmap() } }
+                    Box(Modifier.fillMaxSize().then(blocked)) {
+                        // Only the tab roots draw it (DEC-118 (7)).
+                        CompositionLocalProvider(LocalListPicture provides listPicture) { MainContent(graph, epoch) }
+                    }
                 }
             }
             if (maintenance != null) MaintenanceOverlay(maintenance.op, graph.dbMaintenance)

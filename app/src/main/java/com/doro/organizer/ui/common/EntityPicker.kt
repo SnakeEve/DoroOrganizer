@@ -17,6 +17,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -55,7 +56,8 @@ class PickerActions(
  * body, or with [purpose] null the embedded body of Individual and Project (DEC-52), which has no "Any" row and no
  * create row because persons and projects are created only from a note (§3). [search] is the field's text
  * (`EntityPickerViewModel.search`); [searchFocus] lets the perspective's Search action move focus into the field (ui.md
- * § 2.2); [contentPadding] keeps the last row clear of a create button (ui.md § 2.3).
+ * § 2.2); [contentPadding] keeps the last row clear of a create button (ui.md § 2.3). Its rows take
+ * [rowContainerColor], so the embedded body's rows are transparent over an after-unlock picture (DEC-118 (7)).
  */
 @Composable
 fun EntityPicker(
@@ -130,6 +132,7 @@ private fun PickerSearchField(
 @Composable
 private fun AnyRow(kind: EntityKind, selected: Boolean, onClick: () -> Unit) {
     ListItem(
+        colors = ListItemDefaults.colors(containerColor = rowContainerColor()),
         modifier = Modifier
             .heightIn(min = 56.dp)
             .selectable(selected = selected, role = Role.Button, onClick = onClick),
@@ -146,6 +149,7 @@ private fun AnyRow(kind: EntityKind, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun AllRow(kind: EntityKind, onClick: () -> Unit) {
     ListItem(
+        colors = ListItemDefaults.colors(containerColor = rowContainerColor()),
         modifier = Modifier
             .testTag("picker_all")
             .heightIn(min = 56.dp)
@@ -158,6 +162,7 @@ private fun AllRow(kind: EntityKind, onClick: () -> Unit) {
 private fun CreateRow(item: PickerItem.Create, onCreate: () -> Unit) {
     val label = stringResource(if (item.another) R.string.picker_create_another else R.string.picker_create, item.name)
     ListItem(
+        colors = ListItemDefaults.colors(containerColor = rowContainerColor()),
         modifier = Modifier
             .testTag("picker_create")
             .heightIn(min = 56.dp)
@@ -170,6 +175,7 @@ private fun CreateRow(item: PickerItem.Create, onCreate: () -> Unit) {
 @Composable
 private fun NewRow(item: PickerItem.New, onDiscard: (String) -> Unit) {
     ListItem(
+        colors = ListItemDefaults.colors(containerColor = rowContainerColor()),
         modifier = Modifier
             .testTag("picker_new_${item.entity.key}")
             .heightIn(min = 56.dp)
@@ -201,6 +207,7 @@ private fun EntityRow(item: PickerItem.Entity, purpose: PickerPurpose?, formats:
     val multi = purpose.isMultiSelect
     val chooseLabel = stringResource(R.string.a11y_choose)
     ListItem(
+        colors = ListItemDefaults.colors(containerColor = rowContainerColor()),
         modifier = when {
             multi -> base.toggleable(value = item.checked, role = Role.Checkbox, onValueChange = { actions.onToggle(row.id) })
             // DeleteEntity rows name what a tap does and carry no check mark (ui.md § 7.3).

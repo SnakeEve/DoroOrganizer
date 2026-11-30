@@ -12,6 +12,8 @@ import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The document provider of the backup tests (testing.md § 5, L-08), debug builds only. It runs in the app process, so
@@ -35,6 +37,7 @@ class RecordingDocumentsProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         synchronized(modes) { modes += mode }
         if (mode == "r") {
+            holdReads?.await(HOLD_LIMIT_S, TimeUnit.SECONDS)
             failRead?.let { throw it }
             // A directory opens for reading, and every read of it then fails with EISDIR.
             if (readFailsInStream) {
@@ -108,6 +111,15 @@ class RecordingDocumentsProvider : ContentProvider() {
         /** Makes every later open for writing return no descriptor, so `openOutputStream` returns null. */
         @Volatile
         var openReturnsNull = false
+
+        /**
+         * Holds every later open for reading until it counts down, at most [HOLD_LIMIT_S]: a test acts while a copy
+         * from this provider runs (testing.md L-58 (b)).
+         */
+        @Volatile
+        var holdReads: CountDownLatch? = null
+
+        private const val HOLD_LIMIT_S = 30L
 
         fun directory(context: Context): File = File(context.cacheDir, "recording-provider").apply { mkdirs() }
 

@@ -11,6 +11,7 @@ import com.doro.organizer.data.EntityRepository
 import com.doro.organizer.data.HolderState
 import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.model.KeyMode
+import com.doro.organizer.pictures.BackgroundPictures
 import com.doro.organizer.security.AndroidBioKeystore
 import com.doro.organizer.security.AppLockController
 import com.doro.organizer.security.AuthPurpose
@@ -79,6 +80,9 @@ class GateScene(
     /** Wraps the app's launchers, for the data-reset test that plants a waiting result ([PlantedInbox], DEC-58). */
     var wrapExternalActivities: ((ExternalActivities) -> ExternalActivities)? = null
 
+    /** Replaces the pictures' store, for the list tests that script a picture (`FakeBackgroundPictures`, DEC-118). */
+    var backgroundPictures: BackgroundPictures? = null
+
     private lateinit var lock: CountingLockController
 
     /** The API level the controller decides its credential branch by; null: the phone's. Set before [coldStart]. */
@@ -101,6 +105,7 @@ class GateScene(
         wrapEntityRepository = this@GateScene.wrapEntityRepository
         wrapNewNoteMarker = this@GateScene.wrapNewNoteMarker
         wrapExternalActivities = this@GateScene.wrapExternalActivities
+        backgroundPictures = this@GateScene.backgroundPictures
         dispatchers = this@GateScene.dispatchers
     }
 
