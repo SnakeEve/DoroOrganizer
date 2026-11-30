@@ -123,8 +123,19 @@ internal class PictureRowSpec(
     @param:StringRes val summary: Int,
     @param:StringRes val chooseLabel: Int,
     @param:StringRes val removeLabel: Int,
-    /** `after` in the tags `settings_picture_after`, `picture_choose_after` and `picture_remove_after`. */
+    /** `before` or `after`: the end of the tags `settings_picture_*`, `picture_choose_*` and `picture_remove_*`. */
     val tagSuffix: String,
+)
+
+/** Row 11, "Picture before unlock" (ui.md § 9.1). */
+internal val BEFORE_UNLOCK_ROW = PictureRowSpec(
+    slot = PictureSlot.BeforeUnlock,
+    icon = R.drawable.ic_screen_lock_portrait,
+    title = R.string.picture_before_title,
+    summary = R.string.picture_before_summary,
+    chooseLabel = R.string.a11y_choose_picture_before,
+    removeLabel = R.string.a11y_remove_picture_before,
+    tagSuffix = "before",
 )
 
 /** Row 12, "Picture after unlock" (ui.md § 9.1). */

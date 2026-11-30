@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -94,8 +95,11 @@ internal fun ForgotPasswordScreen(
     BackHandler(enabled = true, onBack = onClose)
 
     val title = stringResource(R.string.forgot_title)
+    val picture = LocalGatePicture.current
     Scaffold(
         modifier = Modifier.semantics { paneTitle = title },
+        // Over the before-unlock picture only the top bar stays opaque; the content sits on a panel (ui.md § 10.3).
+        containerColor = if (picture) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -112,24 +116,12 @@ internal fun ForgotPasswordScreen(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                Modifier.widthIn(max = GATE_MAX_WIDTH).fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (resetOrigin == null) {
-                    EraseOnly(R.string.forgot_body, busy = ui.busy, onErase = { eraseOpen = true })
-                } else {
-                    when (available) {
-                        FingerprintAvailability.Available ->
-                            ResetFirst(busy = ui.busy, onReset = { resetOpen = true }, onErase = { eraseOpen = true })
-                        // The slot's key could not be looked up: the reset may work later, so the password is not
-                        // called unrecoverable (DEC-77).
-                        FingerprintAvailability.Unknown ->
-                            EraseOnly(R.string.forgot_body_fingerprint_unknown, busy = ui.busy, onErase = { eraseOpen = true })
-                        FingerprintAvailability.Unavailable ->
-                            EraseOnly(R.string.forgot_body, busy = ui.busy, onErase = { eraseOpen = true })
-                    }
-                }
+            val column = Modifier.widthIn(max = GATE_MAX_WIDTH).fillMaxWidth().padding(16.dp)
+            val onReset = { resetOpen = true }
+            val onErase = { eraseOpen = true }
+            PanelSurface(picture, column) {
+                val inner = if (picture) Modifier.padding(16.dp) else Modifier
+                ForgotContent(inner, available, resetOrigin, ui.busy, onReset, onErase)
             }
         }
     }
@@ -164,6 +156,35 @@ internal fun ForgotPasswordScreen(
             graph.appTime,
             onClose = vm::dismissError,
         )
+    }
+}
+
+/**
+ * The fingerprint reset first while it is [available] and [resetOrigin] exists, else the erase path alone (ui.md
+ * § 10.3).
+ */
+@Composable
+private fun ForgotContent(
+    modifier: Modifier,
+    available: FingerprintAvailability,
+    resetOrigin: MaintenanceOrigin?,
+    busy: Boolean,
+    onReset: () -> Unit,
+    onErase: () -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (resetOrigin == null) {
+            EraseOnly(R.string.forgot_body, busy = busy, onErase = onErase)
+        } else {
+            when (available) {
+                FingerprintAvailability.Available -> ResetFirst(busy = busy, onReset = onReset, onErase = onErase)
+                // The slot's key could not be looked up: the reset may work later, so the password is not called
+                // unrecoverable (DEC-77).
+                FingerprintAvailability.Unknown ->
+                    EraseOnly(R.string.forgot_body_fingerprint_unknown, busy = busy, onErase = onErase)
+                FingerprintAvailability.Unavailable -> EraseOnly(R.string.forgot_body, busy = busy, onErase = onErase)
+            }
+        }
     }
 }
 

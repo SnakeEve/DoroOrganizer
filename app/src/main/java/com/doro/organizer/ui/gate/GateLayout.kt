@@ -23,9 +23,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -45,9 +48,44 @@ private val LOGO_SIZE = 72.dp
 private val ICON_SIZE = 48.dp
 
 /**
+ * True while `DoroRoot` draws the before-unlock picture behind the gate screen (DEC-118 (6), ui.md § 10.1): the gate
+ * layouts then put their content on a [GatePanel]. Gate screens never see the picture itself.
+ */
+val LocalGatePicture = staticCompositionLocalOf { false }
+
+/**
+ * The opaque panel that carries a gate screen's content over the before-unlock picture (ui.md § 10.1): an M3 `Surface`
+ * in `surface` with `shapes.extraLarge`, so its texts keep the theme's contrast whatever the picture shows.
+ */
+@Composable
+internal fun GatePanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    PanelSurface(opaque = true, modifier, content)
+}
+
+/**
+ * The [GatePanel] while [opaque]; otherwise a transparent surface of the same layout without the panel's tag. A gate
+ * layout that follows [LocalGatePicture] calls this once for both, which keeps its content's place in the composition
+ * when the picture arrives after its screen showed (it fades in, ui.md § 10.1) or goes: a focused field or button keeps
+ * its focus, and a field its keyboard.
+ */
+@Composable
+internal fun PanelSurface(opaque: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = if (opaque) modifier.testTag("gate_panel") else modifier,
+        shape = if (opaque) MaterialTheme.shapes.extraLarge else RectangleShape,
+        color = if (opaque) colors.surface else Color.Transparent,
+        contentColor = colors.onSurface,
+        content = content,
+    )
+}
+
+/**
  * The common layout of the gate screens (ui.md § 10.1): a centered, scrollable column inside the safe-drawing insets,
  * so it holds at 200 % font and in landscape, with the decorative [header], the [title] as a heading and the root's
- * `paneTitle`, then [content]. A gate screen shows no note-derived data (DEC-66).
+ * `paneTitle`, then [content]. Over the before-unlock picture ([LocalGatePicture]) the root is transparent and the
+ * column sits on a [GatePanel] with the same margin and a 16 dp padding; without it the screen looks as before. A gate
+ * screen shows no note-derived data (DEC-66).
  */
 @Composable
 internal fun GateColumn(
@@ -55,25 +93,33 @@ internal fun GateColumn(
     header: @Composable () -> Unit = { AppLogo() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize().semantics { paneTitle = title }) {
+    val picture = LocalGatePicture.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxSize().semantics { paneTitle = title },
+        color = if (picture) Color.Transparent else colors.surface,
+        contentColor = colors.onSurface,
+    ) {
         Box(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                Modifier.widthIn(max = GATE_MAX_WIDTH).fillMaxWidth().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Spacer(Modifier.height(24.dp))
-                header()
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                content()
+            PanelSurface(picture, Modifier.widthIn(max = GATE_MAX_WIDTH).fillMaxWidth().padding(16.dp)) {
+                Column(
+                    if (picture) Modifier.padding(16.dp) else Modifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Spacer(Modifier.height(24.dp))
+                    header()
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    content()
+                }
             }
         }
     }

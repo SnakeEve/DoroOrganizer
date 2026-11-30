@@ -34,9 +34,9 @@ import org.junit.experimental.runners.Enclosed
 import org.junit.runner.RunWith
 
 /**
- * testing.md I-78 (b), the Settings flow of the "Picture after unlock" row (DEC-118 (3), (11), (12); ui.md § 9.9) over
- * a scripted gate and `FakeBackgroundPictures`: [Picker] answers the system picker with Espresso-Intents; [Inbox]
- * plants a picked result that arrives while the app is locked.
+ * testing.md I-78 (b), the Settings flow of the "Picture before unlock" and "Picture after unlock" rows (DEC-118 (3),
+ * (11), (12); ui.md § 9.9) over a scripted gate and `FakeBackgroundPictures`: [Picker] answers the system picker with
+ * Espresso-Intents; [Inbox] plants a picked result that arrives while the app is locked.
  */
 @RunWith(Enclosed::class)
 class PictureSettingsUiTest {
@@ -59,6 +59,19 @@ class PictureSettingsUiTest {
             val picker = appIntents().single { it.action == Intent.ACTION_OPEN_DOCUMENT }
             assertEquals(listOf("image/jpeg", "image/png"), picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList())
             assertEquals(listOf(FakeBackgroundPictures.Call.Choose(PictureSlot.AfterUnlock)), chooseCalls())
+        }
+
+        /** SPEC T43: the before row asks for its own kind and hands its own slot to the store. */
+        @Test
+        fun chooseBeforeUnlock_opensTheDocumentPicker_forJpegAndPngOnly_andAPickSaysPictureSet() {
+            answerWithAPicture()
+            openSettings()
+            ui.click(CHOOSE_BEFORE)
+
+            ui.awaitText(PICTURE_SET)
+            val picker = appIntents().single { it.action == Intent.ACTION_OPEN_DOCUMENT }
+            assertEquals(listOf("image/jpeg", "image/png"), picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList())
+            assertEquals(listOf(FakeBackgroundPictures.Call.Choose(PictureSlot.BeforeUnlock)), chooseCalls())
         }
 
         @Test
@@ -92,6 +105,19 @@ class PictureSettingsUiTest {
         }
 
         @Test
+        fun removePictureBeforeUnlock_saysPictureRemoved() {
+            scene.pictures.state.value = withBefore(PictureStatus.Chosen)
+            openSettings()
+            ui.click(REMOVE_BEFORE)
+
+            ui.awaitText(PICTURE_REMOVED)
+            assertEquals(
+                listOf(FakeBackgroundPictures.Call.Remove(PictureSlot.BeforeUnlock)),
+                scene.pictures.calls.filterIsInstance<FakeBackgroundPictures.Call.Remove>(),
+            )
+        }
+
+        @Test
         fun aChoiceThatEndsAfterSettingsWasLeft_showsItsOutcomeOnAll() {
             val finish = CompletableDeferred<AppResult<Unit>>()
             scene.pictures.onChoose = { finish.await() }
@@ -113,9 +139,12 @@ class PictureSettingsUiTest {
         fun aPickerThatCannotOpen_showsTheFileAccessText() {
             openSettings()
             compose.waitUntil(GateUi.TIMEOUT_MS) { scene.launchFailures.subscriptionCount.value > 0 }
-            scene.launchFailures.tryEmit(ExternalKind.PictureAfterUnlock)
-
-            ui.awaitText(FILE_ACCESS)
+            for (kind in listOf(ExternalKind.PictureAfterUnlock, ExternalKind.PictureBeforeUnlock)) {
+                scene.launchFailures.tryEmit(kind)
+                ui.awaitText(FILE_ACCESS)
+                compose.mainClock.advanceTimeBy(BEYOND_SHORT_MS + BEYOND_LONG_MS)
+                compose.waitUntil("$kind: the snackbar is gone", GateUi.TIMEOUT_MS) { ui.countText(FILE_ACCESS) == 0 }
+            }
             assertEquals(emptyList<FakeBackgroundPictures.Call>(), chooseCalls())
         }
 
@@ -143,11 +172,21 @@ class PictureSettingsUiTest {
 
         @Test
         fun aPictureResultThatArrivesWhileLocked_isCopiedOnce_afterTheUnlock() {
+            assertCopiedOnceAfterTheUnlock(ExternalKind.PictureAfterUnlock, PictureSlot.AfterUnlock)
+        }
+
+        /** SPEC T43: the before kind waits in the inbox in the same way, and reaches its own slot. */
+        @Test
+        fun aPictureBeforeUnlockResultThatArrivesWhileLocked_isCopiedOnce_afterTheUnlock() {
+            assertCopiedOnceAfterTheUnlock(ExternalKind.PictureBeforeUnlock, PictureSlot.BeforeUnlock)
+        }
+
+        private fun assertCopiedOnceAfterTheUnlock(kind: ExternalKind, slot: PictureSlot) {
             openSettingsOf(this)
             scene.gate.moveTo(GateState.Locked(Resume.Ready))
             ui.awaitLockScreen()
 
-            inbox.plant(ExternalKind.PictureAfterUnlock)
+            inbox.plant(kind)
             compose.waitForIdle()
             assertEquals("copied while locked", emptyList<FakeBackgroundPictures.Call>(), chooseCalls())
 
@@ -155,7 +194,7 @@ class PictureSettingsUiTest {
             ui.awaitTag(SETTINGS_LIST)
             ui.awaitText(PICTURE_SET)
             compose.waitForIdle()
-            assertEquals(listOf(FakeBackgroundPictures.Call.Choose(PictureSlot.AfterUnlock)), chooseCalls())
+            assertEquals(listOf(FakeBackgroundPictures.Call.Choose(slot)), chooseCalls())
         }
 
         private fun chooseCalls() = scene.pictures.calls.filterIsInstance<FakeBackgroundPictures.Call.Choose>()
@@ -167,8 +206,11 @@ class PictureSettingsUiTest {
         const val SETTINGS_ACTION = "action_settings"
         const val SETTINGS_LIST = "settings_list"
         const val PICTURE_ROW = "settings_picture_after"
+        const val BEFORE_ROW = "settings_picture_before"
         const val CHOOSE_AFTER = "picture_choose_after"
         const val REMOVE_AFTER = "picture_remove_after"
+        const val CHOOSE_BEFORE = "picture_choose_before"
+        const val REMOVE_BEFORE = "picture_remove_before"
 
         /** More than `SnackbarDuration.Short` with its animations, well under `Long` (ui.md § 2.4). */
         const val BEYOND_SHORT_MS = 6_000L
@@ -197,12 +239,19 @@ class PictureSettingsUiTest {
             busySlot = null,
         )
 
-        /** Opens Settings from All over a `Ready` gate and waits for the picture row. */
+        fun withBefore(status: PictureStatus) = Pictures(
+            PictureSlotState(status, bitmap = null),
+            PictureSlotState(PictureStatus.None, bitmap = null),
+            busySlot = null,
+        )
+
+        /** Opens Settings from All over a `Ready` gate and waits for both picture rows. */
         fun openSettingsOf(test: ScriptedGateComposeTest) = with(test) {
             scene.launch(GateState.Ready)
             ui.awaitShell()
             compose.onNodeWithTag(SETTINGS_ACTION).performClick()
             ui.awaitTag(SETTINGS_LIST)
+            ui.awaitTag(BEFORE_ROW)
             ui.awaitTag(PICTURE_ROW)
         }
     }

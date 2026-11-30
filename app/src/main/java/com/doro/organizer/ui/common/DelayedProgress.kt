@@ -21,10 +21,14 @@ private const val PROGRESS_DELAY_MS = 500L
 
 /**
  * A loading area: nothing for 500 ms, then a centered indeterminate progress indicator described as "Loading"
- * (ui.md § 3.6, § 10.5), so a fast load never flashes a spinner.
+ * (ui.md § 3.6, § 10.5), so a fast load never flashes a spinner. [container] wraps the indicator when it appears: the
+ * opening moment over the before-unlock picture puts it on a panel (ui.md § 10.5).
  */
 @Composable
-fun DelayedProgress(modifier: Modifier = Modifier) {
+fun DelayedProgress(
+    modifier: Modifier = Modifier,
+    container: @Composable (indicator: @Composable () -> Unit) -> Unit = { it() },
+) {
     var showProgress by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(PROGRESS_DELAY_MS)
@@ -33,7 +37,7 @@ fun DelayedProgress(modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         if (showProgress) {
             val loading = stringResource(R.string.a11y_loading)
-            CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
+            container { CircularProgressIndicator(Modifier.semantics { contentDescription = loading }) }
         }
     }
 }

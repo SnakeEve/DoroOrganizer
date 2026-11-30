@@ -57,13 +57,19 @@ import com.doro.organizer.ui.navigation.Navigator
 private val SETTINGS_MAX_WIDTH = 720.dp
 
 /** The picker kinds this screen requests, whose launch failures it shows. */
-private val DOCUMENT_KINDS = setOf(ExternalKind.Backup, ExternalKind.Restore, ExternalKind.PictureAfterUnlock)
+private val DOCUMENT_KINDS = setOf(
+    ExternalKind.Backup,
+    ExternalKind.Restore,
+    ExternalKind.PictureBeforeUnlock,
+    ExternalKind.PictureAfterUnlock,
+)
 
 /**
- * The Settings screen (ui.md § 9). It consumes the `Backup`, `Restore` and `PictureAfterUnlock` results of
- * `ExternalActivities` while it is the top entry, which also means the gate is not locked (architecture.md § Result
- * launchers). Its own dialogs give way to a dialog of the maintenance status host and to the maintenance overlay.
- * [startBackup]: opened by "Back up now" of the kekBroken notice, so "Backup all data" runs once (ui.md § 2.4).
+ * The Settings screen (ui.md § 9). It consumes the `Backup`, `Restore`, `PictureBeforeUnlock` and `PictureAfterUnlock`
+ * results of `ExternalActivities` while it is the top entry, which also means the gate is not locked (architecture.md
+ * § Result launchers). Its own dialogs give way to a dialog of the maintenance status host and to the maintenance
+ * overlay. [startBackup]: opened by "Back up now" of the kekBroken notice, so "Backup all data" runs once (ui.md
+ * § 2.4).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,6 +130,7 @@ private fun DocumentResults(graph: UiGraph, vm: SettingsViewModel, isTop: Boolea
         if (!isTop) return@LaunchedEffect
         external.take(ExternalKind.Backup)?.let { vm.onBackupDocument(it.uri) }
         external.take(ExternalKind.Restore)?.let { vm.onRestoreDocument(it.uri) }
+        external.take(ExternalKind.PictureBeforeUnlock)?.let { vm.onPictureDocument(PictureSlot.BeforeUnlock, it.uri) }
         external.take(ExternalKind.PictureAfterUnlock)?.let { vm.onPictureDocument(PictureSlot.AfterUnlock, it.uri) }
     }
     LaunchedEffect(external) {
@@ -273,7 +280,7 @@ private fun BiometricRow(state: SettingsUiState, mode: KeyMode, oldRecents: Bool
 
 /**
  * The Theme row (ui.md § 9.1, DEC-117 (7)), which names the stored theme and so waits for the settings, then the
- * "Picture after unlock" row (DEC-118), which waits until its slot has been read.
+ * "Picture before unlock" and "Picture after unlock" rows (DEC-118), each waiting until its slot has been read.
  */
 @Composable
 private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
@@ -287,8 +294,13 @@ private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
             vm::openTheme,
         )
     }
-    state.pictures?.takeIf { it.after != PictureStatus.Unknown }?.let { rows ->
-        PictureRow(AFTER_UNLOCK_ROW, rows, onChoose = vm::choosePicture, onRemove = vm::removePicture)
+    state.pictures?.let { rows ->
+        if (rows.before != PictureStatus.Unknown) {
+            PictureRow(BEFORE_UNLOCK_ROW, rows, onChoose = vm::choosePicture, onRemove = vm::removePicture)
+        }
+        if (rows.after != PictureStatus.Unknown) {
+            PictureRow(AFTER_UNLOCK_ROW, rows, onChoose = vm::choosePicture, onRemove = vm::removePicture)
+        }
     }
 }
 

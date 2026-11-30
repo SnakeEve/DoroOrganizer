@@ -74,6 +74,24 @@ fun resetOriginOf(gate: GateState): MaintenanceOrigin? =
     eraseOriginOf(gate)?.takeIf { it != MaintenanceOrigin.Corrupt }
 
 /**
+ * Whether `DoroRoot` draws the before-unlock picture behind the gate screen of [gate] (DEC-118 (6), ui.md § 10.1):
+ * on every password screen and lock screen, except the progress screen of a running fingerprint reset; on the plain
+ * opening moment only when it follows a screen that showed the picture ([previous]) or is the busy password screen;
+ * never on `Starting`, an error, recovery or progress screen. The Forgot password screen is shown only over the
+ * password states, so it follows them.
+ */
+fun showsBeforePicture(gate: GateState, previous: Boolean): Boolean = when (gate) {
+    is GateState.NeedsPassword -> true
+    is GateState.Locked -> {
+        val resume = gate.resume
+        !(resume is Resume.Maintenance && resume.state.resetFrom != null)
+    }
+    is GateState.Opening -> !gate.transientError && (gate.viaPassword || previous)
+    is GateState.Starting, GateState.Ready, is GateState.Maintenance, GateState.Corrupt, GateState.KeyUnavailable ->
+        false
+}
+
+/**
  * Whether reaching [this] state closes the Forgot password screen (ui.md § 10.3). `Starting` and an Erase keep it, so
  * a failed erase (`NeedsPassword` -> `Maintenance(Erase)` -> `Starting` -> `NeedsPassword`) returns to it with the
  * failure; a password screen keeps it too, so only the states that leave the password screens close it.

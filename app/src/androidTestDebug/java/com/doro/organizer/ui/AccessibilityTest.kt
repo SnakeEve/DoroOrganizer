@@ -1,5 +1,6 @@
 package com.doro.organizer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
@@ -63,8 +64,9 @@ import org.junit.runner.RunWith
  * screens and every dialog, sheet and menu has a touch target of at least 48 × 48 dp; at 200 % font scale the spec
  * strings stay displayed, the create button and the checkboxes stay reachable, and the buttons of the fingerprint
  * set-up offer, the kekBroken notice and the recovery screens' "Restore from backup" stay whole, and so do People's
- * overflow menu and its rename dialog (DEC-113), and the Settings row "Picture after unlock" (DEC-118); a row is one
- * merged node and its checkbox a separate node with `Role.Checkbox`. The font scale is set in the activity's
+ * overflow menu and its rename dialog (DEC-113), the Settings rows "Picture before unlock" and "Picture after unlock",
+ * and the lock, password and Forgot password screens on their panel over the before-unlock picture (DEC-118); a row is
+ * one merged node and its checkbox a separate node with `Role.Checkbox`. The font scale is set in the activity's
  * configuration (`atFontScale`), which also reaches the dialog windows.
  *
  * testing.md I-68 (DEC-116; ui.md § 8.1, § 12.2): the title of every dialog and sheet window that `visitListWindows`,
@@ -304,38 +306,86 @@ class AccessibilityTest {
             assertWholeButton(RESTORE_FROM_BACKUP, inside = RECOVERY_RESTORE)
         }
 
-        /** The sweep over Settings with the "Picture after unlock" row and both its buttons (SPEC T42). */
+        /** The sweep over Settings with both picture rows and all four of their buttons (SPEC T42, T43). */
         @Test
-        fun settingsWithThePictureRow_everyClickable_hasA48dpTouchTarget() {
-            openSettingsWithAPicture()
-            ui.assertEveryClickableHasATouchTarget("Settings with the picture row")
+        fun settingsWithThePictureRows_everyClickable_hasA48dpTouchTarget() {
+            openSettingsWithPictures()
+            ui.assertEveryClickableHasATouchTarget("Settings with the picture rows")
         }
 
-        /** ui.md § 9.9: at 200 % the picture row's texts wrap whole, and "Choose" and "Remove" stay whole. */
+        /** ui.md § 9.9: at 200 % the picture rows' texts wrap whole, and "Choose" and "Remove" stay whole. */
         @Test
-        fun atTwiceTheFontScale_thePictureRow_staysWholeAndReachable() = atFontScale(2f) {
-            openSettingsWithAPicture()
-            for (text in listOf(PICTURE_AFTER, YOUR_PICTURE, AFTER_SUMMARY, STORAGE_NOTE)) {
-                val inRow = hasText(text) and hasAnyAncestor(hasTestTag(PICTURE_ROW))
-                val node = compose.onNode(inRow, useUnmergedTree = true)
-                assertWhole(node.performScrollTo().assertIsDisplayed().textLayout())
-            }
-            for ((tag, label) in listOf(CHOOSE_AFTER to CHOOSE, REMOVE_AFTER to REMOVE)) {
-                compose.onNodeWithTag(tag).performScrollTo()
-                assertWholeButton(label, inside = tag)
+        fun atTwiceTheFontScale_thePictureRows_stayWholeAndReachable() = atFontScale(2f) {
+            openSettingsWithPictures()
+            val rows = listOf(
+                Triple(BEFORE_ROW, listOf(PICTURE_BEFORE, BEFORE_SUMMARY), "before"),
+                Triple(AFTER_ROW, listOf(PICTURE_AFTER, AFTER_SUMMARY), "after"),
+            )
+            for ((row, texts, suffix) in rows) {
+                for (text in texts + listOf(YOUR_PICTURE, STORAGE_NOTE)) {
+                    val inRow = hasText(text) and hasAnyAncestor(hasTestTag(row))
+                    val node = compose.onNode(inRow, useUnmergedTree = true)
+                    assertWhole(node.performScrollTo().assertIsDisplayed().textLayout())
+                }
+                for ((tag, label) in listOf("picture_choose_$suffix" to CHOOSE, "picture_remove_$suffix" to REMOVE)) {
+                    compose.onNodeWithTag(tag).performScrollTo()
+                    assertWholeButton(label, inside = tag)
+                }
             }
         }
 
-        private fun openSettingsWithAPicture() {
+        private fun openSettingsWithPictures() {
             scene.pictures.state.value = Pictures(
-                PictureSlotState(PictureStatus.None, bitmap = null),
+                PictureSlotState(PictureStatus.Chosen, bitmap = null),
                 PictureSlotState(PictureStatus.Chosen, bitmap = null),
                 busySlot = null,
             )
             scene.launch(GateState.Ready)
             ui.awaitShell()
             compose.onNodeWithTag(SETTINGS_ACTION).performClick()
-            ui.awaitTag(PICTURE_ROW)
+            ui.awaitTag(BEFORE_ROW)
+            ui.awaitTag(AFTER_ROW)
+        }
+
+        /**
+         * ui.md § 10.1 (SPEC T43): at 200 % the lock, password and Forgot password screens keep every clickable at
+         * 48 dp and their texts whole on the panel over the before-unlock picture, which the panel scrolls over.
+         */
+        @Test
+        fun atTwiceTheFontScale_theGatePanel_keepsTheGateScreensWholeAndReachable() = atFontScale(2f) {
+            val picture = Bitmap.createBitmap(PICTURE_SIDE, PICTURE_SIDE, Bitmap.Config.ARGB_8888)
+            scene.pictures.state.value = Pictures(
+                PictureSlotState(PictureStatus.Chosen, picture),
+                PictureSlotState(PictureStatus.None, bitmap = null),
+                busySlot = null,
+            )
+            scene.lock.fingerprintAvailable = FingerprintAvailability.Available
+            scene.launch(GateState.Locked(Resume.Open))
+            ui.awaitLockScreen()
+            assertWholeOnThePanel(listOf(APP_NAME, GateUi.LOCKED_BODY))
+            assertWholeButton(UNLOCK, inside = GATE_PANEL)
+            ui.assertEveryClickableHasATouchTarget("lock screen on its panel")
+
+            scene.gate.moveTo(GateState.NeedsPassword(failures = 0, retryAt = 0, couldNotOpen = false))
+            ui.awaitPasswordScreen()
+            assertWholeOnThePanel(listOf(PASSWORD_TITLE, GateUi.PASSWORD_BODY))
+            ui.assertEveryClickableHasATouchTarget("password screen on its panel")
+
+            ui.click(GateUi.FORGOT)
+            ui.awaitForgotScreen()
+            ui.awaitTag(GateUi.FORGOT_RESET)
+            assertWholeOnThePanel(listOf(FORGOT_BODY_FINGERPRINT, OR_START_OVER))
+            ui.assertEveryClickableHasATouchTarget("Forgot password screen on its panel")
+        }
+
+        /** Each of [texts] lies on `gate_panel`, scrolled into view, displayed and not cut off. */
+        private fun assertWholeOnThePanel(texts: List<String>) {
+            ui.awaitTag(GATE_PANEL)
+            for (text in texts) {
+                val onPanel = hasText(text) and hasAnyAncestor(hasTestTag(GATE_PANEL))
+                val node = compose.onNode(onPanel, useUnmergedTree = true)
+                assertWhole(node.performScrollTo().assertIsDisplayed().textLayout())
+            }
         }
 
         /** A dialog with three password fields stays usable at 200 %: its scrolling body reaches every field. */
@@ -369,9 +419,11 @@ class AccessibilityTest {
             const val SLOT_OFFER_DISMISS = "slot_offer_dismiss"
             const val RECOVERY_RESTORE = "recovery_restore"
             const val SETTINGS_ACTION = "action_settings"
-            const val PICTURE_ROW = "settings_picture_after"
-            const val CHOOSE_AFTER = "picture_choose_after"
-            const val REMOVE_AFTER = "picture_remove_after"
+            const val BEFORE_ROW = "settings_picture_before"
+            const val AFTER_ROW = "settings_picture_after"
+            const val GATE_PANEL = "gate_panel"
+            const val UNLOCK = "Unlock"
+            const val PICTURE_SIDE = 16
 
             val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
 
@@ -385,7 +437,15 @@ class AccessibilityTest {
             const val RESTORE_FROM_BACKUP = "Restore from backup"
             const val CHANGE_PASSWORD = "Change password"
             const val CANCEL = "Cancel"
+            const val PICTURE_BEFORE = "Picture before unlock"
             const val PICTURE_AFTER = "Picture after unlock"
+            const val BEFORE_SUMMARY = "Shows on the lock and password screens, which appear only with the biometric " +
+                "lock or a startup password. Anyone holding the phone sees it there."
+            const val APP_NAME = "Doro Organizer"
+            const val PASSWORD_TITLE = "Enter your password"
+            const val FORGOT_BODY_FINGERPRINT =
+                "You can set a new startup password with your fingerprint. Your notes stay as they are."
+            const val OR_START_OVER = "Or start over"
             const val YOUR_PICTURE = "Your picture"
             const val AFTER_SUMMARY = "Shows faintly behind the lists of the five tabs."
             const val STORAGE_NOTE = "Kept on this phone without the app's encryption, and not in backups."
