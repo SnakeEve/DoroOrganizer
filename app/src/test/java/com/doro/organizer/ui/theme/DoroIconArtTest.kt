@@ -15,7 +15,7 @@ import org.junit.Test
  * testing.md I-80, the Doro icon art (DEC-119 (7), (12); SPEC T44, T51): the adaptive icon's XML and background
  * color, and the layers that `dev/icons/make_doro_icon.py` cut from `docs/images/doro.png`, checked against that
  * picture. The crop oracle maps named source points of the picture onto the xxxhdpi layer, so the crop's notation in
- * the docs and the art cannot drift apart.
+ * the docs cannot drift from the mapping; the art can still drift a little (testing.md I-80, future-features.md X-12).
  */
 class DoroIconArtTest {
     private val res = SourceTree.srcRoot.resolve("main/res")
