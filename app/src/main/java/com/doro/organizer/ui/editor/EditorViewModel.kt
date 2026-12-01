@@ -343,11 +343,16 @@ class EditorViewModel(
 
     /**
      * Whether "Use template…" is enabled: only in an editor opened for a new note that has not asked to leave, while
-     * the content is blank by `TextWhitespace` or exactly the outline the template picked last put there, so a
-     * template never replaces typed text (DEC-120 (3)).
+     * the content is blank by `TextWhitespace` or exactly an outline a template picked in this visit put there (the
+     * last one, or an earlier one that undo or redo brought back), so a template never replaces typed text (DEC-120
+     * (3), (9) (v), (11)).
      */
     fun templateAvailable(): Boolean = key.noteId == null && !screen.value.closed &&
-        (TextWhitespace.isBlank(content.text) || content.text.contentEquals(saved.templateText))
+        (TextWhitespace.isBlank(content.text) || isPickedOutline(content.text))
+
+    /** [text] is exactly an outline that a template picked in this visit put there (DEC-120 (11)). */
+    private fun isPickedOutline(text: CharSequence): Boolean =
+        text.contentEquals(saved.templateText) || saved.earlierTemplateTexts.any { text.contentEquals(it) }
 
     /** "Use template…": opens the template dialog, an editor action (DEC-111 (7)), while a template is available. */
     fun openTemplates() {
@@ -359,9 +364,10 @@ class EditorViewModel(
      * template is still available, replaces the whole content with [outline] in one edit, the cursor at its
      * [TemplateOutline.cursor]. The outline is no undo step when the history held none before the pick (DEC-104);
      * otherwise the user's own steps stay and undo first reverts the pick. The outline becomes the content of a
-     * never-inserted note's initial value, so leaving it untouched inserts nothing; links, date and done stay. Then
-     * the content asks for focus once ([EditorUiState.focusContent]). Without the dialog open, as for a second tap
-     * before it is gone, nothing happens.
+     * never-inserted note's initial value, so leaving it untouched inserts nothing; the outline it replaces joins the
+     * earlier outlines of this visit, which undo or redo can bring back and which count as untouched too (DEC-120
+     * (5), (11)); links, date and done stay. Then the content asks for focus once ([EditorUiState.focusContent]).
+     * Without the dialog open, as for a second tap before it is gone, nothing happens.
      */
     @OptIn(ExperimentalFoundationApi::class) // TextFieldState.undoState, foundation 1.12.1
     internal fun applyTemplate(outline: TemplateOutline) {
@@ -376,6 +382,11 @@ class EditorViewModel(
             selection = TextRange(outline.cursor)
         }
         if (!hadHistory) content.undoState.clearHistory()
+        // Every pick records the outline it replaces, the history kept or cleared, after the first insert too: the
+        // leave rule then stops reading the list, but templateAvailable() still reads it (DEC-120 (5), (9) (v), (11)).
+        saved.earlierTemplateTexts = (saved.earlierTemplateTexts + listOfNotNull(saved.templateText))
+            .distinct()
+            .filterNot { it == outline.text }
         saved.templateText = outline.text
         if (fields.value.noteId == null) baseline = saved.initial
         screen.update { it.copy(focusContent = true) }
@@ -640,7 +651,8 @@ class EditorViewModel(
         if (saved.epoch != currentEpochOrNull()) return@withLock Outcome.Done
         val draft = fields.value
         val text = content.text.toString()
-        val wanted = if (explicit && draft.noteId == null) true else savesOnLeave(draft, text, base)
+        val wanted =
+            if (explicit && draft.noteId == null) true else savesOnLeave(draft, text, base, saved.earlierTemplateTexts)
         if (!wanted) return@withLock Outcome.Done
         val result = noteRepository.save(
             NoteDraft(

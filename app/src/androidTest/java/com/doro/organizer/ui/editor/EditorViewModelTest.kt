@@ -63,6 +63,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -83,8 +84,9 @@ import org.junit.runner.RunWith
  * (DEC-110). Also I-85, the device half (DEC-120 (5)): an untouched template note, one whose outline was erased with
  * its prefill kept, or one whose prefill was removed, inserts nothing on Back; a person added inserts the outline with
  * its stored preview; Save inserts it; and an editor recreated from the state captured after a pick inserts nothing on
- * Back, but one row once a letter is typed. Each editor lives in an [EntryOwner], whose saved state is captured the
- * way Android captures it.
+ * Back, but one row once a letter is typed; so does one recreated after undo brought back the outline of the first
+ * of two picks (DEC-120 (11), SPEC T50), which still offers templates. Each editor lives in an [EntryOwner], whose
+ * saved state is captured the way Android captures it.
  */
 @RunWith(AndroidJUnit4::class)
 class EditorViewModelTest {
@@ -394,10 +396,44 @@ class EditorViewModelTest {
         assertEquals(1L, count("SELECT COUNT(*) FROM notes WHERE content = ?", DECISION.replace("– ", "– Q")))
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun recreatedFromStateCapturedAfterUndoBackToTheFirstOfTwoPicks_insertsNothingOnBack() = runBlocking<Unit> {
+        val entry = newEntry()
+        val vm = loaded(EditorKey(null, visit = 1), entry)
+        onMain {
+            vm.content.edit { append("x") }
+            vm.content.edit { delete(0, length) }
+            pickDecision(vm) // both picks keep the user's own steps (DEC-120 (4))
+            pickMeeting(vm)
+            vm.content.undoState.undo() // Ctrl+Z: Decision's outline is back
+        }
+        val captured = onMain { entry.saveState() }.parcelled() // a process death in that state
+
+        val restored = loaded(EditorKey(null, visit = 1), newEntry(captured))
+        assertEquals(DECISION, onMain { restored.content.text.toString() })
+        assertEquals(TextRange(11), onMain { restored.content.selection })
+        assertFalse("a restore keeps no undo history", onMain { restored.content.undoState.canUndo })
+        leave(restored)
+        assertEquals(0L, count("SELECT COUNT(*) FROM notes"))
+        assertTrue("templates offered on Decision's untouched outline", onMain { restored.templateAvailable() })
+
+        onMain { restored.content.edit { insert(11, "Q") } }
+        leave(restored)
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes"))
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes WHERE content = ?", DECISION.replace("– ", "– Q")))
+    }
+
     /** "Use template…", then Decision in the template dialog. Main thread only. */
     private fun pickDecision(vm: EditorViewModel) {
         vm.openTemplates()
         vm.applyTemplate(TemplateOutline(DECISION, 11))
+    }
+
+    /** "Use template…", then Meeting in the template dialog. Main thread only. */
+    private fun pickMeeting(vm: EditorViewModel) {
+        vm.openTemplates()
+        vm.applyTemplate(TemplateOutline(MEETING, 10))
     }
 
     /** A new entry, or one recreated from the [restored] state of an earlier one; cleared after the test. */
@@ -495,6 +531,9 @@ class EditorViewModelTest {
 
         /** Decision's English outline (ui.md § 6.15); its cursor is 11, after "Decision – ". */
         const val DECISION = "Decision – \nDecided: \nContext: \nOptions: "
+
+        /** Meeting's English outline (ui.md § 6.15); its cursor is 10, after "Meeting – ". */
+        const val MEETING = "Meeting – \nOutcomes: \nActions: \nPurpose: "
 
         /** A draft with an accented letter and a surrogate pair, so the round trip keeps more than ASCII. */
         const val DRAFT = "Call Bob é 😀"

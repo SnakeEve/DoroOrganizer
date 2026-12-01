@@ -57,15 +57,22 @@ internal data class Baseline(
  * Whether leaving with [fields] and [content] writes (ui.md § 6.8): a stored note when content (exact `String`
  * equality), date or links differ; a new note only when it differs from its initial [baseline] and is not blank (no
  * content of its own, no date, unchecked, no links, nothing created), so "+ then Back" and a removed prefill insert
- * nothing (DEC-37).
+ * nothing (DEC-37). [earlierOutlines] are the outlines that templates picked earlier in this visit put there
+ * ([EditorSavedState.earlierTemplateTexts]); a stored note never reads them.
  */
-internal fun savesOnLeave(fields: DraftFields, content: String, baseline: Baseline): Boolean {
+internal fun savesOnLeave(
+    fields: DraftFields,
+    content: String,
+    baseline: Baseline,
+    earlierOutlines: List<String> = emptyList(),
+): Boolean {
     val linksDiffer = fields.personIds != baseline.personIds || fields.projectIds != baseline.projectIds ||
         fields.newPersons.isNotEmpty() || fields.newProjects.isNotEmpty()
     if (fields.noteId != null) return content != baseline.content || fields.date != baseline.date || linksDiffer
-    // Empty content and the outline of the template picked last both count as the initial content, so an untouched
-    // or erased outline inserts nothing, the tab's prefill kept or removed (DEC-120 (5)).
-    val initialContent = content.isEmpty() || content == baseline.content
+    // Empty content and every outline of a template picked in this visit (the last one, or an earlier one that undo
+    // or redo brought back) count as the initial content, so an untouched or erased outline inserts nothing, the
+    // tab's prefill kept or removed (DEC-120 (5), (11)).
+    val initialContent = content.isEmpty() || content == baseline.content || content in earlierOutlines
     val differs = !initialContent || fields.date != baseline.date || fields.checked != baseline.checked || linksDiffer
     val blank = initialContent && fields.date == null && !fields.checked && fields.personIds.isEmpty() &&
         fields.projectIds.isEmpty() && fields.newPersons.isEmpty() && fields.newProjects.isEmpty()
@@ -74,10 +81,10 @@ internal fun savesOnLeave(fields: DraftFields, content: String, baseline: Baseli
 
 /**
  * The editor's keys in its entry's `SavedStateHandle` (ui.md § 6.14): the draft fields and `draftKey`, the initial
- * value of a new note with `templateText`, the `dataEpoch` the draft belongs to (architecture.md § Data reset),
- * `focusRequested`, `editorDialog`, whether the draft was loaded or discarded, and the ids each links picker opened
- * with. The content is saved by [ContentStateSaver] under [KEY_CONTENT]; the stored state of a saved note is not
- * saved, it is reloaded.
+ * value of a new note with `templateText`, the `earlierTemplateTexts` of this visit, the `dataEpoch` the draft
+ * belongs to (architecture.md § Data reset), `focusRequested`, `editorDialog`, whether the draft was loaded or
+ * discarded, and the ids each links picker opened with. The content is saved by [ContentStateSaver] under
+ * [KEY_CONTENT]; the stored state of a saved note is not saved, it is reloaded.
  */
 internal class EditorSavedState(private val handle: SavedStateHandle) {
     /** The entry existed before: its draft is restored, not created. */
@@ -130,11 +137,20 @@ internal class EditorSavedState(private val handle: SavedStateHandle) {
 
     /**
      * The outline that the template picked last put into a never-inserted note, null when none did (DEC-120 (5)):
-     * the content of its [initial] value.
+     * the content of its [initial] value. The earlier ones: [earlierTemplateTexts].
      */
     var templateText: String?
         get() = handle[KEY_TEMPLATE_TEXT]
         set(value) = handle.set(KEY_TEMPLATE_TEXT, value)
+
+    /**
+     * The outlines that the templates picked earlier in this visit put there, distinct, oldest first, never
+     * [templateText] (DEC-120 (5), (11)): undo or redo can bring them back, and they count as untouched. Only a pick
+     * writes them, so writing [initial] keeps them; empty when absent, as in a state saved before SPEC T50.
+     */
+    var earlierTemplateTexts: List<String>
+        get() = handle.get<ArrayList<String>>(KEY_EARLIER_TEMPLATE_TEXTS).orEmpty()
+        set(value) = handle.set(KEY_EARLIER_TEMPLATE_TEXTS, ArrayList(value))
 
     /**
      * The initial value of a new note: its prefill (DEC-37); the content of a new note starts empty, or as the outline
@@ -200,6 +216,7 @@ internal class EditorSavedState(private val handle: SavedStateHandle) {
         const val KEY_INITIAL_PERSON_IDS = "initialPersonIds"
         const val KEY_INITIAL_PROJECT_IDS = "initialProjectIds"
         const val KEY_TEMPLATE_TEXT = "templateText"
+        const val KEY_EARLIER_TEMPLATE_TEXTS = "earlierTemplateTexts"
         const val KEY_EPOCH = "epoch"
         const val KEY_LOADED = "loaded"
         const val KEY_DISCARDED = "discarded"

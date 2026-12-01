@@ -55,7 +55,8 @@ import org.junit.Test
  * the deletes, the checkbox of a saved note, the chip names and the picker results, the save before the Add pickers
  * (I-62 (c), DEC-111 (7)) and before the delete picker (I-67 (c), DEC-111 (8)) over an entity created in an earlier
  * visit, the mark of a new note when the editor's entry is cleared (I-59 (g), DEC-110), and the templates: a pick,
- * its undo rule, availability and the save rule of DEC-120 (5) (I-85). The same rules over the real repositories are
+ * its undo rule, availability and the save rule of DEC-120 (5), with the earlier outlines that undo or redo brings
+ * back (DEC-120 (11), SPEC T50) (I-85). The same rules over the real repositories are
  * `EditorViewModelTest` (I-36, I-85).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -1340,6 +1341,226 @@ class EditorViewModelRulesTest {
         assertEquals(DECISION.text, notes.notes.getValue(noteId).content)
     }
 
+    // An earlier outline of the visit that undo or redo brings back (DEC-120 (5), (11); SPEC T50, T47-CR-2). Undo and
+    // redo are called on `undoState` directly, as the key handler does.
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun undoBackToTheFirstOfTwoPicks_insertsNothing() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+
+        vm.content.undoState.undo()
+        vm.saveOnLeave()
+
+        assertEquals(DECISION.text, vm.content.text.toString())
+        assertEquals(0, notes.saves.size)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun undoBackToAnEarlierOutline_offersTemplatesAgain_andAThirdPickReplacesIt() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+        vm.content.undoState.undo()
+
+        assertTrue("templates offered on Decision's untouched outline", vm.templateAvailable())
+        pick(vm, RISK)
+        assertEquals(RISK.text, vm.content.text.toString())
+        vm.content.undoState.undo()
+        vm.saveOnLeave()
+
+        assertEquals(DECISION.text, vm.content.text.toString())
+        assertEquals(0, notes.saves.size)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun anOutlineErasedBetweenTwoPicks_thenUndoneBackTo_insertsNothing() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pick(vm, DECISION)
+        vm.content.edit { delete(0, length) }
+        pick(vm, MEETING)
+
+        vm.content.undoState.undo()
+        assertEquals("", vm.content.text.toString())
+        vm.content.undoState.undo()
+        vm.saveOnLeave()
+
+        assertEquals(DECISION.text, vm.content.text.toString())
+        assertEquals(0, notes.saves.size)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun redoBackToAnEarlierOutline_insertsNothing_butUndoBackToTheUsersOwnTextInsertsIt() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+        val undo = vm.content.undoState
+
+        undo.undo()
+        undo.undo()
+        undo.redo()
+        assertEquals(DECISION.text, vm.content.text.toString())
+        vm.saveOnLeave()
+        assertEquals(0, notes.saves.size)
+        undo.redo()
+        assertEquals(MEETING.text, vm.content.text.toString())
+        vm.saveOnLeave()
+        assertEquals(0, notes.saves.size)
+        repeat(3) { undo.undo() }
+        vm.saveOnLeave()
+
+        assertEquals("the user's own text", StoredNote("x"), notes.notes.values.single())
+        assertEquals(1, notes.saves.size)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun typingOverAnEarlierOutline_isAChange_andUndoingItIsNone() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+        vm.content.undoState.undo()
+
+        vm.content.edit { insert(DECISION.cursor, "Q") }
+        assertFalse("typed", vm.templateAvailable())
+        vm.content.undoState.undo()
+        vm.saveOnLeave()
+        assertEquals("typing reverted to an earlier outline is no change", 0, notes.saves.size)
+        vm.content.edit { insert(DECISION.cursor, "Q") }
+        vm.saveOnLeave()
+        vm.saveOnLeave()
+
+        assertEquals(1, notes.saves.size)
+        assertEquals("Decision – Q\nDecided: \nContext: \nOptions: ", notes.notes.values.single().content)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun anEarlierOutlineWithTheTabsPrefill_keptOrRemoved_insertsNothing() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 1, "Alice")
+        val vm = editor(EditorKey(null, visit = 1, prefill = NotePrefill(personId = 1)))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+        vm.content.undoState.undo()
+
+        vm.saveOnLeave()
+        assertEquals("the prefill kept", 0, notes.saves.size)
+        vm.removeLink(EntityKind.Person, vm.uiState.value.people.single())
+        vm.saveOnLeave()
+
+        assertEquals("the prefill removed", 0, notes.saves.size)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aPersonAddedToAnEarlierOutline_insertsItWithThatOutline() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 2, "Bob")
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+        vm.content.undoState.undo()
+
+        vm.onPickerResult(PickerResult.Links(EntityKind.Person, setOf(2), emptyList()))
+        vm.saveOnLeave()
+
+        assertEquals(1, notes.saves.size)
+        assertEquals(StoredNote(DECISION.text, persons = setOf(2)), notes.notes.values.single())
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun saveOnAnEarlierOutline_insertsIt() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pickTwoOverTheUsersOwnSteps(vm)
+        vm.content.undoState.undo()
+
+        vm.save()
+
+        assertEquals(1, notes.saves.size)
+        assertEquals(DECISION.text, notes.notes.values.single().content)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun afterTheFirstInsert_undoBackToAnEarlierOutline_isWrittenAsAnyEdit_andStillOffersTemplates() =
+        runTest(dispatcher) {
+            val vm = editor(EditorKey(null, visit = 1))
+            collect(vm)
+            vm.setDate(20_774)
+            vm.saveOnLeave() // a picker or Home covered the editor: the first insert
+            val noteId = notes.notes.keys.single()
+
+            pickTwoOverTheUsersOwnSteps(vm)
+            vm.saveOnLeave()
+            assertEquals(MEETING.text, notes.notes.getValue(noteId).content)
+            vm.content.undoState.undo()
+            vm.saveOnLeave()
+
+            assertEquals(3, notes.saves.size)
+            assertEquals(listOf(null, noteId, noteId), notes.saves.map { it.noteId })
+            assertEquals(StoredNote(DECISION.text, date = 20_774), notes.notes.values.single())
+            assertTrue(
+                "templates still offered on Decision's untouched outline after the first insert",
+                vm.templateAvailable(),
+            )
+        }
+
+    @Test
+    fun aRebuiltEditorAfterUndoBackToAnEarlierOutline_insertsNothing() = runTest(dispatcher) {
+        val restored = rebuiltAfterUndoBackToDecision(keepEarlierOutlines = true)
+        collect(restored)
+
+        restored.saveOnLeave()
+        assertEquals("Decision's untouched outline, restored", 0, notes.saves.size)
+        assertTrue(restored.templateAvailable())
+        restored.content.edit { insert(DECISION.cursor, "Q") }
+        restored.saveOnLeave()
+
+        assertEquals(1, notes.inserts)
+        assertEquals("Decision – Q\nDecided: \nContext: \nOptions: ", notes.notes.values.single().content)
+    }
+
+    @Test
+    fun aRebuiltEditorWithoutTheEarlierOutlines_insertsThatOutline_theNegativeControl() = runTest(dispatcher) {
+        val restored = rebuiltAfterUndoBackToDecision(keepEarlierOutlines = false)
+        collect(restored)
+
+        restored.saveOnLeave()
+
+        assertEquals(DECISION.text, notes.notes.values.single().content)
+    }
+
+    /** Each earlier outline is kept once, oldest first, and never the last one, which is `templateText` (DEC-57). */
+    @Test
+    fun picks_recordEachEarlierOutlineOnce_andNeverTheLastOne() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = editor(EditorKey(null, visit = 1), handle)
+        collect(vm)
+        val saved = EditorSavedState(handle)
+
+        val recorded = listOf(DECISION, MEETING, DECISION, RISK, MEETING).map { outline ->
+            pick(vm, outline)
+            assertEquals(outline.text, saved.templateText)
+            saved.earlierTemplateTexts
+        }
+
+        val expected = listOf(
+            emptyList(),
+            listOf(DECISION.text),
+            listOf(MEETING.text),
+            listOf(MEETING.text, DECISION.text),
+            listOf(DECISION.text, RISK.text),
+        )
+        assertEquals(expected, recorded)
+    }
+
     /** The template dialog opened and [outline] tapped. */
     private fun pick(vm: EditorViewModel, outline: TemplateOutline) {
         vm.openTemplates()
@@ -1364,6 +1585,41 @@ class EditorViewModelRulesTest {
             replace(0, length, DECISION.text)
             selection = TextRange(DECISION.cursor)
         }
+        return restored
+    }
+
+    /**
+     * "x" typed and erased in two steps, then Decision and Meeting picked: both picks keep the history (DEC-120 (4)),
+     * so undo can bring Decision's outline back.
+     */
+    private fun pickTwoOverTheUsersOwnSteps(vm: EditorViewModel) {
+        vm.content.edit { append("x") }
+        vm.content.edit { delete(0, length) }
+        pick(vm, DECISION)
+        pick(vm, MEETING)
+    }
+
+    /**
+     * An editor rebuilt, as in [rebuiltAfterAPick], from the state of one whose undo brought Decision's outline back
+     * over Meeting's, without `earlierTemplateTexts` unless [keepEarlierOutlines]; its content holds Decision's
+     * outline at its cursor with an empty history, as a restore leaves it.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun TestScope.rebuiltAfterUndoBackToDecision(keepEarlierOutlines: Boolean): EditorViewModel {
+        val handle = SavedStateHandle()
+        val before = editor(EditorKey(null, visit = 1), handle)
+        collect(before)
+        pickTwoOverTheUsersOwnSteps(before)
+        before.content.undoState.undo()
+        val captured = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) })
+        if (!keepEarlierOutlines) captured.remove<ArrayList<String>>(EditorSavedState.KEY_EARLIER_TEMPLATE_TEXTS)
+
+        val restored = editor(EditorKey(null, visit = 1), captured)
+        restored.content.edit {
+            replace(0, length, DECISION.text)
+            selection = TextRange(DECISION.cursor)
+        }
+        restored.content.undoState.clearHistory()
         return restored
     }
 
@@ -1464,8 +1720,9 @@ class EditorViewModelRulesTest {
     )
 
     private companion object {
-        /** The English outlines of Decision and Meeting (ui.md § 6.15), as the dialog hands them over. */
+        /** The English outlines of Decision, Meeting and Risk (ui.md § 6.15), as the dialog hands them over. */
         val DECISION = TemplateOutline("Decision – \nDecided: \nContext: \nOptions: ", 11)
         val MEETING = TemplateOutline("Meeting – \nOutcomes: \nActions: \nPurpose: ", 10)
+        val RISK = TemplateOutline("Risk – \nMitigation: \nImpact: \nLikelihood: ", 7)
     }
 }

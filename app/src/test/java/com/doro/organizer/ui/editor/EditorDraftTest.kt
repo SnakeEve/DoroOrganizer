@@ -11,8 +11,8 @@ import org.junit.Test
 
 /**
  * The editor's save-on-leave rule (ui.md § 6.8, DEC-37; the ViewModel side of testing.md I-36), with a template's
- * outline in the initial value (DEC-120 (5); I-85), and the saved form of its dialogs (ui.md § 6.14, key
- * `editorDialog`; I-38).
+ * outline in the initial value and the earlier outlines of the visit (DEC-120 (5), (11); I-85), and the saved form
+ * of its dialogs (ui.md § 6.14, key `editorDialog`; I-38).
  */
 class EditorDraftTest {
     private val prefilled = fields(personIds = setOf(3), date = 20_774)
@@ -116,6 +116,61 @@ class EditorDraftTest {
         assertFalse(savesOnLeave(stored.copy(date = null), "same", stored.baseline("same")))
     }
 
+    // The earlier outlines of the visit (DEC-120 (5), (11); SPEC T50): Meeting picked last, Decision before it.
+
+    @Test
+    fun anEarlierOutlineOfThisVisit_isUntouched_soItIsNotSaved_withOrWithoutItsPrefill() {
+        val meetingLast = prefilled.baseline(MEETING)
+        val earlier = listOf(OUTLINE)
+
+        assertFalse("the prefill kept: unchanged", savesOnLeave(prefilled, OUTLINE, meetingLast, earlier))
+        assertFalse("the prefill removed: blank", savesOnLeave(fields(), OUTLINE, meetingLast, earlier))
+        assertFalse("no prefill", savesOnLeave(fields(), OUTLINE, fields().baseline(MEETING), earlier))
+        val riskLast = prefilled.baseline(RISK)
+        assertFalse("two earlier outlines", savesOnLeave(prefilled, OUTLINE, riskLast, listOf(MEETING, OUTLINE)))
+        assertFalse("the older of two", savesOnLeave(prefilled, MEETING, riskLast, listOf(MEETING, OUTLINE)))
+    }
+
+    @Test
+    fun anEarlierOutline_isSavedForAnyOtherContentOrField_andAnOutlineNeverPicked_isContent() {
+        val meetingLast = prefilled.baseline(MEETING)
+        val earlier = listOf(OUTLINE)
+        val created = listOf(NewEntity("k", "Dora"))
+
+        assertTrue(savesOnLeave(prefilled, OUTLINE.replace("– ", "– Budget"), meetingLast, earlier))
+        assertTrue("one more space", savesOnLeave(prefilled, "$OUTLINE ", meetingLast, earlier))
+        assertTrue(savesOnLeave(prefilled.copy(projectIds = setOf(4)), OUTLINE, meetingLast, earlier))
+        assertTrue(savesOnLeave(prefilled.copy(date = 20_775), OUTLINE, meetingLast, earlier))
+        assertTrue(savesOnLeave(prefilled.copy(checked = true), OUTLINE, meetingLast, earlier))
+        assertTrue(savesOnLeave(prefilled.copy(newPersons = created), OUTLINE, meetingLast, earlier))
+        assertTrue("an outline never picked in this visit", savesOnLeave(prefilled, RISK, meetingLast, earlier))
+        assertTrue("no earlier outline", savesOnLeave(fields(), OUTLINE, fields().baseline(MEETING)))
+    }
+
+    @Test
+    fun aStoredNote_ignoresTheEarlierOutlines() {
+        val stored = fields(noteId = 1)
+        val base = stored.baseline(MEETING)
+        val earlier = listOf(OUTLINE)
+
+        assertTrue("an earlier outline over a stored one is an edit", savesOnLeave(stored, OUTLINE, base, earlier))
+        assertFalse("the stored text", savesOnLeave(stored, MEETING, base, earlier))
+    }
+
+    @Test
+    fun theEarlierOutlines_areNoneUntilWritten_andWritingTheInitialValueKeepsThem() {
+        val saved = EditorSavedState(SavedStateHandle())
+        assertEquals("absent, as in a state saved before SPEC T50", emptyList<String>(), saved.earlierTemplateTexts)
+        saved.initial = initial // the editor opened with its prefill
+        saved.templateText = MEETING // two picks
+        saved.earlierTemplateTexts = listOf(OUTLINE, RISK)
+
+        saved.initial = saved.initial.without(EntityKind.Person, 3) // the prefilled person deleted meanwhile
+
+        assertEquals(listOf(OUTLINE, RISK), saved.earlierTemplateTexts)
+        assertEquals(MEETING, saved.templateText)
+    }
+
     @Test
     fun withoutAnEntity_dropsItFromTheBaseline() {
         val base = fields(personIds = setOf(1, 2), projectIds = setOf(1)).baseline("")
@@ -170,5 +225,11 @@ class EditorDraftTest {
     private companion object {
         /** Decision's English outline (ui.md § 6.15). */
         const val OUTLINE = "Decision – \nDecided: \nContext: \nOptions: "
+
+        /** Meeting's English outline (ui.md § 6.15). */
+        const val MEETING = "Meeting – \nOutcomes: \nActions: \nPurpose: "
+
+        /** Risk's English outline (ui.md § 6.15). */
+        const val RISK = "Risk – \nMitigation: \nImpact: \nLikelihood: "
     }
 }

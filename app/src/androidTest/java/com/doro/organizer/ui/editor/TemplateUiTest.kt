@@ -2,6 +2,7 @@ package com.doro.organizer.ui.editor
 
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
@@ -12,7 +13,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.doro.organizer.model.EntityKind
@@ -31,7 +36,8 @@ import org.junit.runner.RunWith
  * new note's ⋮ menu starts with "Use template…" and a divider, a stored note's has the four §3 items only; a pick fills
  * the outline, puts the cursor after the name, focuses the content and shows the keyboard once; typed text disables the
  * item; an untouched template note is not kept on Back while Save keeps it; the tab's prefill stays; the dialog
- * survives a rotation; Cancel changes nothing and leaves the keyboard down. A check that the keyboard stays down runs
+ * survives a rotation; Cancel changes nothing and leaves the keyboard down; Ctrl+Z back to the outline of the first of
+ * two picks offers the item again and Back keeps nothing (DEC-120 (11)). A check that the keyboard stays down runs
  * once the activity window has focus again, when the focus effect could run. Literals copied from ui.md § 11 and
  * § 6.15.
  */
@@ -180,6 +186,36 @@ class TemplateUiTest : ListComposeTest() {
 
         assertKeyboardStaysDown()
         assertEquals(DECISION_OUTLINE, editor.contentText())
+    }
+
+    /**
+     * T47-CR-2 (DEC-120 (11), SPEC T50): "x" typed and cleared leaves two steps of the user's own, so both picks keep
+     * the history (DEC-120 (4)); Ctrl+Z through foundation's key handler then brings back the first pick's outline,
+     * which is untouched. The key input goes straight to the view, so touch mode stays as it is (testing.md § 1).
+     */
+    @Test
+    fun ctrlZBackToTheFirstOfTwoPicks_offersTheItemAgain_andBackKeepsNothing() {
+        startWith()
+        editor.createNote()
+        compose.onNodeWithTag(EditorUi.CONTENT).performTextInput("x")
+        compose.onNodeWithTag(EditorUi.CONTENT).performTextClearance()
+        pickTemplate(DECISION)
+        awaitContentFocusedWithKeyboard()
+        pickTemplate(MEETING)
+        awaitContentFocusedWithKeyboard()
+
+        compose.onNodeWithTag(EditorUi.CONTENT).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        compose.waitUntil("Decision's outline is back", GateUi.TIMEOUT_MS) {
+            editor.contentText() == DECISION_OUTLINE
+        }
+
+        compose.hideActivityKeyboard(scene::onActivity)
+        openEditorMenu()
+        compose.onNodeWithText(EditorUi.USE_TEMPLATE).assertIsEnabled()
+        ui.pressBack()
+        compose.waitUntil(GateUi.TIMEOUT_MS) { menuItems().isEmpty() }
+        awaitDetachedWork { compose.onNodeWithContentDescription(BACK).performClick() }
+        assertEquals(0L, noteCount())
     }
 
     /** The vertical gap between the menu items showing [upper] and [lower], in pixels. */
