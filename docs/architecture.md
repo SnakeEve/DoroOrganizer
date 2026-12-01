@@ -190,7 +190,7 @@ DoroOrganizer/
 │       │   ├── VerificationGatesPlugin   plugin "doro.verification-gates": registers the gate tasks on :app
 │       │   ├── manifest/     CheckManifestTask (:app:checkReleaseManifestPolicy), ManifestRules, FilePaths, Xml
 │       │   ├── pagesize/     CheckPageSizeTask (:app:checkReleasePageSize), PageSizeRules, ElfLoadSegments
-│       │   ├── logs/         CheckReleaseLogsTask (:app:checkReleaseLogs), DexLogScanner, R8Outputs
+│       │   ├── logs/         CheckReleaseLogsTask (:app:checkReleaseLogs), DexLogScanner, LineOrigins, R8Outputs
 │       │   ├── dependencies/ CheckBannedDependenciesTask (:app:checkBannedDependencies), BannedDependencies, ModuleGraph
 │       │   └── devicetests/  CheckDeviceTestResultsTask (:app:checkDeviceTestResults), DeviceTestResults
 │       └── testapk/          TestApkKeepRulesPlugin (plugin "doro.test-apk-keep-rules"), GenerateTestApkKeepRulesTask
@@ -1001,7 +1001,7 @@ Dialogs of a restore that has not been confirmed yet (checking, passwords, the f
 | PBKDF2 derivation and calibration (DEC-60), heavy list mapping (`NoteListViewModel` maps its rows in `flowOn(dispatchers.default)`, DEC-99) | `dispatchers.default` |
 | BiometricPrompt callbacks, `AppLockController` decisions and listener calls, E5 | main; the KeyVault calls they need (`biometricSlotStatus` and `isPasswordReminderDue` for `unlockRoute`, slot cipher preparation, the `doFinal` of `verifyBiometric`, `verifyPassword` in `confirmWithPassword` with PBKDF2 on `dispatchers.default`) run off main and return to main before an event is raised or a result is returned |
 | DataStore | its own scope, `applicationScope + dispatchers.io` |
-| Backup, restore, key change, Start fresh, Erase, every repository write, the editor's save-on-leave, a picture choose or remove (detached) and Settings' picture outcome messages (DEC-118 (3)) | `applicationScope`: survives rotation and leaving the screen |
+| Backup, restore, key change, Start fresh, Erase, every repository write, the editor's save-on-leave, a picture choose or remove (detached) and Settings' picture outcome messages (DEC-118 (3)), Settings' app icon switch (DEC-119 (6), ui.md § 8.20) | `applicationScope`: survives rotation and leaving the screen |
 | Observation, search debounce, one-shot reads started by the UI | `viewModelScope` |
 
 - `applicationScope` has a SupervisorJob and is never cancelled. No handler swallows uncaught exceptions; they crash the app. Detached work uses `runDetached` ([Layering](#layering-and-data-flow), rule 6), which keeps that guarantee: an `async` whose awaiting caller is gone would lose its exception, a `launch` does not.
