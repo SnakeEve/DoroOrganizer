@@ -4,7 +4,7 @@ Fully offline Android notepad for analysts and team leads. Notes link to any num
 
 **Status:** build in progress; [SPEC.md](SPEC.md) §T shows done (`x`) and open tasks.
 
-**Every session starts with the checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0**, before any other work, on any machine.
+**Every main session starts with the checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0**, before any other work, on any machine; subagents and workflow agents skip it unless their task says otherwise.
 
 ## Source of truth
 
@@ -21,7 +21,8 @@ Precedence: [docs/decisions.md](docs/decisions.md) > [spec](stakeholder-notepad-
 | [docs/db-lifecycle.md](docs/db-lifecycle.md) | Database files, open/verify, backup, restore, encryption changes, corruption |
 | [docs/testing.md](docs/testing.md) | Test layers, invariant catalog, CI gates, release checklist |
 | [SPEC.md](SPEC.md) | Build contract: invariants §V, ordered tasks §T with status (format: [FORMAT.md](FORMAT.md)) |
-| [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) | How the build is run: per-task pipeline, phone testing, owner preferences, solved pitfalls |
+| [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) | The current state (§1), owner preferences, how the build is run: per-task pipeline, phone testing, solved pitfalls |
+| [dev/claude/HISTORY.md](dev/claude/HISTORY.md) | What happened when: sessions, runs, installs, past results; grep only, never at start-up (DEC-121) |
 
 ## Commands
 

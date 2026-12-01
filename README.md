@@ -4,7 +4,7 @@
 
 A fully offline Android notepad for analysts and team leads. Each note can be linked to any number of persons and projects, or to none, and the notes are browsed through five perspectives: **All**, **Individual**, **Project**, **Date** and **Orphan**.
 
-> **Status: in daily use.** Version 2.10.2 has run with real notes on the owner's phone (Poco F7, Android 16) since the evening of 2026-12-01; it no longer keeps as a note a template's outline that undo brings back (T50) and gives the Doro app icon a wider crop (T51). 2.10.0, installed earlier that day, added wave A of the future features (T41 to T48; DEC-118 to DEC-120): background pictures before and after unlock, a choice of app icon (Default or Doro) and six built-in note templates. The version before it, 2.7.0 (2026-11-29), added the color themes Default, Ark and Doro (FF-16, DEC-117), two small fixes and a confirmation before removing the dates of selected notes (T32 to T34). Every task in [SPEC.md](SPEC.md) §T up to T48 is built, and T50 and T51 too (2026-12-01: T50 is the fix the owner chose for a finding of T47's review, and its phone tests passed the same evening; T51 is the wider Doro icon crop the owner asked for), except **T23** (the manual QA checklist, done with the owner) and **T27** (the owner's own release key). Wave A's phone session, **T49**, began on 2026-12-01: its full phone test run (1,473 tests) failed four new tests, each on a fault in the test, not in the app, and once fixed they passed on the phone; its 14 owed red runs failed as expected. The rest of T49 (the speed tests with pictures set, a look at three new icons, the manual checks and a lock-screen check at twice the font size that missed by one pixel on the evening of 2026-12-01) is still to do; on the evening of 2026-12-01 the owner postponed it, with T23 and waves B and C after it, in that order, until further notice. The full phone test run of 2026-11-28 passed (1,360 tests, 0 failures), and the speed-test run showed T35's build check running first. In those speed tests the list query (P-1) missed its budget until the phone was restarted, and then sat at the line; the analysis found no slowdown in the code, and the owner's speed sign-off waits for T23. Ideas for later builds are in [docs/future-features.md](docs/future-features.md).
+> **Status: in daily use.** The owner runs it with real notes on their own phone. What is built and what is open: [SPEC.md](SPEC.md) §T; the current state and plan: [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) § 1; ideas for later builds: [docs/future-features.md](docs/future-features.md).
 
 ## What the app does
 
@@ -14,6 +14,8 @@ A fully offline Android notepad for analysts and team leads. Each note can be li
 - **Lists that keep their place.** A new note shows at the top, and a scrolled list stays where you left it.
 - **Pickers that know your teams.** Adding a person lists the people of the note's projects first; "All people" and "All projects" return to everyone.
 - **People and projects you can tidy.** Rename or delete the person or project shown, from the ⋮ menu of the People and Projects tabs.
+- **Your look.** Three color themes (Default, Ark and Doro), a background picture before unlock and another after it, and a choice of app icon (Default or Doro).
+- **A head start.** Six built-in note templates, picked from a new note's ⋮ menu.
 - **Private by design.**
   - No internet permission at all. No analytics, crash reporting or ads.
   - Android Auto Backup and device-to-device transfer are off.
@@ -119,7 +121,7 @@ The handoff notes cover two more loops in [dev/claude/HANDOFF.md](dev/claude/HAN
 | `SPEC.md` | Build contract: invariants (§V) and ordered tasks with status (§T); encoding in [FORMAT.md](FORMAT.md) |
 | `CLAUDE.md` | Working rules for Claude Code in this repo |
 | `dev/claude/` | How the build is run with Claude Code: [handoff notes](dev/claude/HANDOFF.md), build workflows, docs checker, the phone cool-down script |
-| `REQUEST_AND_SUGGESTION.md` | The owner's requests and suggestions from real use (2026-11-24) |
+| [dev/claude/HISTORY.md](dev/claude/HISTORY.md) | History, including REQUEST_AND_SUGGESTION.md: the owner's requests and suggestions from real use (2026-11-24) |
 | `release key.zip` | The signing key of the owner's installed app, with a README (DEC-109). Never make this repository public |
 
 ## Design documents
@@ -137,8 +139,8 @@ The handoff notes cover two more loops in [dev/claude/HANDOFF.md](dev/claude/HAN
 
 ## Working on it with Claude Code
 
-Open a terminal in the repo root and start Claude Code. It reads [CLAUDE.md](CLAUDE.md) on its own, and every session begins with the start-up checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0: pull, read, verify, then plan the next tasks with the owner.
+Open a terminal in the repo root and start Claude Code. It reads [CLAUDE.md](CLAUDE.md) on its own, and every main session begins with the start-up checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0: pull, read, verify, then plan the next tasks with the owner.
 
-- **Open tasks** (the owner postponed the first two, and waves B and C after them, on 2026-12-01, in this order, until further notice): the rest of T49, wave A's phone session with the owner (its full phone test run and owed red runs were done on 2026-12-01, the four faulty tests the run found were fixed and pass, and 2.10.0 went on the phone that day; the speed tests, the visual checks of three icons, the manual checks and a lock-screen check at twice the font size that missed by one pixel on the evening of 2026-12-01 are still to do, then the owner's sign-off of wave A); T23, the manual QA checklist on the phone with the owner (its full automatic phone test run, with the tests of T32 to T40, passed on 2026-11-28; the manual checks, the fingerprint tests at the sensor and the speed sign-off are still to do); and T27, the owner's own release key, whenever the owner makes it.
+- **Open tasks:** the open rows of [SPEC.md](SPEC.md) §T: T49, wave A's phone session with the owner; T23, the manual QA checklist on the phone with the owner; and T27, the owner's own release key. Their order and what is left of each are in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) § 1.
 - **New features:** picked with the owner from [docs/future-features.md](docs/future-features.md), then designed into SPEC.md rows before they are built.
-- **Two laptops, one repository:** work on one at a time; `git pull` before starting and push when done.
+- **Two laptops, one repository:** work on one at a time; `git pull` before starting, commit when done, and push only when the owner asks (after the visibility check of [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) § 2).
