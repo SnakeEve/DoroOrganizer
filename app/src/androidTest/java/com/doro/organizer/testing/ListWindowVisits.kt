@@ -18,10 +18,12 @@ enum class ListWindow { Screen, Dialog, Menu }
  * after another every screen, dialog, sheet and menu of the list (ui.md § 3–§ 5) and of the editor (ui.md § 6) and
  * calls [visit] in each while it is shown: All, the date filter sheet and its end picker, Calendar and its range
  * picker, the selection menu, Set date, the remove-date confirmation that replaces it (DEC-36), batch delete, the
- * editor, its date picker, its menu, the unlink sheet, the delete-note and delete-person dialogs, then the People
- * tab's overflow menu with its rename and delete dialogs (DEC-113). The rename dialog's keyboard is awaited and hidden
- * first ([hideDialogKeyboard]), so a visit measures a fixed layout. Each window is closed, or replaced as Set date is
- * by its remove-date confirmation (DEC-36), before the next opens.
+ * editor, its date picker, its menu, the unlink sheet, the delete-note and delete-person dialogs, a new note's menu
+ * with "Use template…" and its template dialog (DEC-120), then the People tab's overflow menu with its rename and
+ * delete dialogs (DEC-113). The new note's keyboard ([hideActivityKeyboard]) and the rename dialog's
+ * ([hideDialogKeyboard]) are awaited and hidden first, so a visit measures a fixed layout; the new note is left
+ * untouched, so it adds no row. Each window is closed, or replaced as Set date is by its remove-date confirmation
+ * (DEC-36), before the next opens.
  */
 fun ListComposeTest.visitListWindows(visit: (name: String, window: ListWindow) -> Unit) {
     var linked = 0L
@@ -107,6 +109,17 @@ fun ListComposeTest.visitListWindows(visit: (name: String, window: ListWindow) -
     visit("delete person", ListWindow.Dialog)
     closeWith(CANCEL)
 
+    compose.onNodeWithContentDescription(BACK).performClick()
+    awaitRow(linked)
+    editor.createNote()
+    compose.hideActivityKeyboard(scene::onActivity)
+    compose.onNodeWithContentDescription(EditorUi.MORE_OPTIONS).performClick()
+    ui.awaitText(EditorUi.USE_TEMPLATE)
+    visit("new note menu", ListWindow.Menu)
+    compose.onNodeWithText(EditorUi.USE_TEMPLATE).performClick()
+    ui.awaitText(EditorUi.TEMPLATE_TITLE)
+    visit("template dialog", ListWindow.Dialog)
+    closeWith(CANCEL)
     compose.onNodeWithContentDescription(BACK).performClick()
     awaitRow(linked)
     openTab(Perspective.Individual)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -22,11 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,8 +89,18 @@ fun EditorScreen(key: EditorKey, navigator: Navigator) {
     val focusManager = LocalFocusManager.current
     val contentFocus = remember { FocusRequester() }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveOnLeave() }
-    DisposableEffect(vm) { onDispose { vm.saveOnLeave() } }
+    // A template pick's focus request not yet taken is dropped when the editor stops or leaves its composition, so the
+    // keyboard never comes up after a rotation, a lock or a return (DEC-120 (4)).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.onContentFocused()
+        vm.saveOnLeave()
+    }
+    DisposableEffect(vm) {
+        onDispose {
+            vm.onContentFocused()
+            vm.saveOnLeave()
+        }
+    }
     LaunchedEffect(state.closed, isTop) { if (state.closed && isTop) navigator.back() }
     ResultEffect<PickerResult>(PICKER_RESULT, LocalResultEventBus.current) { vm.onPickerResult(it) }
     MessageEffect(state.message, graph, vm::onMessageShown)
@@ -99,7 +112,19 @@ fun EditorScreen(key: EditorKey, navigator: Navigator) {
         }
     }
 
-    // A dialog, sheet or picker hides the keyboard; returning does not bring it back (ui.md § 6.13).
+    // After a template pick the content takes focus and the keyboard shows once, when the dialog is gone and the
+    // activity window has focus again (ui.md § 6.15, DEC-120 (4)).
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(state.focusContent, state.dialog, windowFocused) {
+        if (state.focusContent && state.dialog == null && windowFocused) {
+            contentFocus.requestFocus()
+            keyboard?.show()
+            vm.onContentFocused()
+        }
+    }
+
+    // A dialog, sheet or picker hides the keyboard; returning does not bring it back, except after a template pick
+    // (ui.md § 6.13).
     val dismissKeyboard = {
         keyboard?.hide()
         focusManager.clearFocus()
@@ -139,6 +164,12 @@ fun EditorScreen(key: EditorKey, navigator: Navigator) {
                     }
                     EditorMenu(
                         enabled = !state.loading,
+                        showTemplate = state.isNew,
+                        templateEnabled = vm::templateAvailable,
+                        onUseTemplate = {
+                            dismissKeyboard()
+                            vm.openTemplates()
+                        },
                         canUnlink = state.people.isNotEmpty() || state.projects.isNotEmpty(),
                         onUnlink = { openDialog(EditorDialog.Unlink) },
                         onDeleteEntity = { kind ->
@@ -168,10 +199,17 @@ fun EditorScreen(key: EditorKey, navigator: Navigator) {
     if (!state.loading) EditorDialogs(state, vm)
 }
 
-/** The overflow menu (ui.md § 6.2), in the §3 order; UI-local, so it is not restored after a process death. */
+/**
+ * The overflow menu (ui.md § 6.2): in a new note's editor ([showTemplate]) "Use template…" and a divider first, enabled
+ * as [templateEnabled] says each time the menu opens (DEC-120 (3)), then the four §3 items in their order. UI-local, so
+ * it is not restored after a process death.
+ */
 @Composable
 private fun EditorMenu(
     enabled: Boolean,
+    showTemplate: Boolean,
+    templateEnabled: () -> Boolean,
+    onUseTemplate: () -> Unit,
     canUnlink: Boolean,
     onUnlink: () -> Unit,
     onDeleteEntity: (EntityKind) -> Unit,
@@ -194,6 +232,10 @@ private fun EditorMenu(
         }
         DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
             SecureDialogWindow {
+                if (showTemplate) {
+                    item(R.string.menu_use_template, templateEnabled(), onUseTemplate)
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                }
                 item(R.string.menu_unlink, canUnlink, onUnlink)
                 item(R.string.menu_delete_person, true) { onDeleteEntity(EntityKind.Person) }
                 item(R.string.menu_delete_project, true) { onDeleteEntity(EntityKind.Project) }

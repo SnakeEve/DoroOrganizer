@@ -160,6 +160,7 @@
     <string name="content_truncated">Notes are limited to 200,000 characters. The text was cut at that limit.</string>
     <string name="content_lines_truncated">Notes are limited to 100,000 lines. The text was cut at that limit.</string>
     <string name="editor_save_failed">The note could not be saved. %1$s</string>
+    <string name="menu_use_template">Use template…</string>
     <string name="template_dialog_title">Choose a template</string>
     <!-- Quoted: aapt trims unquoted leading and trailing whitespace. -->
     <string name="template_title_line">"%1$s – "</string>

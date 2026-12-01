@@ -45,6 +45,7 @@ import com.doro.organizer.testing.assertNotCutOff
 import com.doro.organizer.testing.assertTouchTarget
 import com.doro.organizer.testing.atFontScale
 import com.doro.organizer.testing.dialogCatalog
+import com.doro.organizer.testing.hideActivityKeyboard
 import com.doro.organizer.testing.hideDialogKeyboard
 import com.doro.organizer.testing.showDialog
 import com.doro.organizer.testing.textLayout
@@ -64,10 +65,11 @@ import org.junit.runner.RunWith
  * screens and every dialog, sheet and menu has a touch target of at least 48 × 48 dp; at 200 % font scale the spec
  * strings stay displayed, the create button and the checkboxes stay reachable, and the buttons of the fingerprint
  * set-up offer, the kekBroken notice and the recovery screens' "Restore from backup" stay whole, and so do People's
- * overflow menu and its rename dialog (DEC-113), the Settings rows "Picture before unlock" and "Picture after unlock",
- * and the lock, password and Forgot password screens on their panel over the before-unlock picture (DEC-118); a row is
- * one merged node and its checkbox a separate node with `Role.Checkbox`. The font scale is set in the activity's
- * configuration (`atFontScale`), which also reaches the dialog windows.
+ * overflow menu and its rename dialog (DEC-113), a new note's menu and its template dialog (DEC-120), the Settings rows
+ * "Picture before unlock" and "Picture after unlock", and the lock, password and Forgot password screens on their panel
+ * over the before-unlock picture (DEC-118); a row is one merged node and its checkbox a separate node with
+ * `Role.Checkbox`. The font scale is set in the activity's configuration (`atFontScale`), which also reaches the dialog
+ * windows.
  *
  * testing.md I-68 (DEC-116; ui.md § 8.1, § 12.2): the title of every dialog and sheet window that `visitListWindows`,
  * `visitShellDialogs` and `dialogCatalog` open is a heading, so TalkBack's heading navigation reaches it.
@@ -203,6 +205,38 @@ class AccessibilityTest {
             }
         }
 
+        /**
+         * testing.md I-86 (c), a new note's menu and the template dialog at twice the font scale (DEC-120; ui.md § 6.2,
+         * § 8.21): the five items stay whole with 48 dp touch targets; the title stays whole; each of the six options,
+         * scrolled into view, keeps its name and labels whole and its touch target; "Cancel" stays reachable.
+         */
+        @Test
+        fun atTwiceTheFontScale_theNewNoteMenuAndTheTemplateDialog_stayWholeAndReachable() = atFontScale(2f) {
+            startWith()
+            editor.createNote()
+            compose.hideActivityKeyboard(scene::onActivity)
+            compose.onNodeWithContentDescription(EditorUi.MORE_OPTIONS).performClick()
+            ui.awaitText(EditorUi.DELETE_NOTE)
+            for (item in NEW_NOTE_MENU) {
+                compose.onNodeWithText(item).performScrollTo().assertIsDisplayed().assertTouchTarget()
+                assertWhole(compose.onNodeWithText(item, useUnmergedTree = true).textLayout())
+            }
+
+            compose.onNodeWithText(EditorUi.USE_TEMPLATE).performClick()
+            ui.awaitText(EditorUi.TEMPLATE_TITLE)
+            val title = compose.onNodeWithText(EditorUi.TEMPLATE_TITLE, useUnmergedTree = true)
+            assertWhole(title.assertIsDisplayed().textLayout())
+            for ((template, texts) in TEMPLATE_OPTIONS) {
+                val tag = "template_option_$template"
+                compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertTouchTarget()
+                for (text in texts) {
+                    val inOption = hasText(text) and hasAnyAncestor(hasTestTag(tag))
+                    assertWhole(compose.onNode(inOption, useUnmergedTree = true).assertIsDisplayed().textLayout())
+                }
+            }
+            compose.onNode(hasText(CANCEL) and hasClickAction()).assertIsDisplayed().assertTouchTarget()
+        }
+
         private companion object {
             const val FAB = "fab_create"
             const val SEARCH_FIELD = "search_field"
@@ -224,6 +258,23 @@ class AccessibilityTest {
             const val NAME = "Name"
             const val RENAME = "Rename"
             const val CANCEL = "Cancel"
+            val NEW_NOTE_MENU = listOf(
+                EditorUi.USE_TEMPLATE,
+                "Unlink person or project…",
+                EditorUi.DELETE_PERSON,
+                EditorUi.DELETE_PROJECT,
+                EditorUi.DELETE_NOTE,
+            )
+
+            /** Each `BuiltInTemplate` by name, with its name and its labels as the dialog shows them (ui.md § 8.21). */
+            val TEMPLATE_OPTIONS = listOf(
+                "OneOnOne" to listOf("1:1", "Agreed, Follow-up, Topics"),
+                "Meeting" to listOf("Meeting", "Outcomes, Actions, Purpose"),
+                "Interview" to listOf("Interview", "Key points, Actions, Questions"),
+                "Analysis" to listOf("Analysis", "Recommendation, Summary, Evidence"),
+                "Decision" to listOf("Decision", "Decided, Context, Options"),
+                "Risk" to listOf("Risk", "Mitigation, Impact, Likelihood"),
+            )
         }
     }
 
@@ -458,7 +509,7 @@ class AccessibilityTest {
         // The dialog windows testing.md I-68 names, so a visit that stops opening one fails (DEC-116: a dialog that
         // no visitor opens goes unchecked).
         const val GATES_DIALOG_WINDOWS = 29
-        const val LIST_DIALOG_WINDOWS = 13
+        const val LIST_DIALOG_WINDOWS = 14
 
         /** Laid out at twice the font scale and not cut off (ui.md § 12.5). */
         fun assertWhole(layout: TextLayoutResult) {

@@ -39,7 +39,7 @@ internal fun ComposeTestRule.closeKeyboard(
 }
 
 /** Whether the soft keyboard is shown over the activity that [onActivity] runs a block with on the main thread. */
-private fun imeVisibleOn(onActivity: ((MainActivity) -> Unit) -> Unit): Boolean {
+internal fun imeVisibleOn(onActivity: ((MainActivity) -> Unit) -> Unit): Boolean {
     var visible = false
     onActivity { visible = it.imeVisible() }
     return visible
@@ -74,6 +74,18 @@ internal fun ComposeTestRule.hideDialogKeyboard() {
 }
 
 /**
+ * Hides the soft keyboard of the activity window that focusing a field showed, without the field's IME action: the
+ * activity-window counterpart of [hideDialogKeyboard], for a field that declares no IME action (the editor's content,
+ * whose Enter is a line break). It waits until the insets of the activity that [onActivity] runs a block with show the
+ * keyboard, hides it on that activity's window ([hideIme]), and waits until it is gone; the field keeps its focus.
+ */
+internal fun ComposeTestRule.hideActivityKeyboard(onActivity: ((MainActivity) -> Unit) -> Unit) {
+    waitUntil("the soft keyboard is shown", GateUi.TIMEOUT_MS) { imeVisibleOn(onActivity) }
+    onActivity { hideIme(it.window, it.window.decorView) }
+    waitUntil("the soft keyboard is hidden", GateUi.TIMEOUT_MS) { !imeVisibleOn(onActivity) }
+}
+
+/**
  * Hides the soft keyboard of [window], whose decor view is [root], with the IME calls that
  * `WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.ime())` makes (androidx.core 1.19.1,
  * `SoftwareKeyboardControllerCompat.Impl30` and `Impl20`), not through androidx.core: code that the `benchmark` test
@@ -84,7 +96,7 @@ internal fun ComposeTestRule.hideDialogKeyboard() {
  * left out. Main thread.
  */
 private fun hideIme(window: Window, root: View) {
-    check(root === window.decorView) { "the root view is not the dialog window's decor view" }
+    check(root === window.decorView) { "the root view is not the window's decor view" }
     val inputMethods = root.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         val controller = root.windowInsetsController
