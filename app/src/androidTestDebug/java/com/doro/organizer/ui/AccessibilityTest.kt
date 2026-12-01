@@ -364,7 +364,10 @@ class AccessibilityTest {
             ui.assertEveryClickableHasATouchTarget("Settings with the picture rows")
         }
 
-        /** ui.md § 9.9: at 200 % the picture rows' texts wrap whole, and "Choose" and "Remove" stay whole. */
+        /**
+         * ui.md § 9.9: at 200 % the picture rows' texts wrap whole, and "Choose" and "Remove" stay whole, each of the
+         * four buttons with its 48 dp touch target.
+         */
         @Test
         fun atTwiceTheFontScale_thePictureRows_stayWholeAndReachable() = atFontScale(2f) {
             openSettingsWithPictures()
@@ -456,11 +459,17 @@ class AccessibilityTest {
             }
         }
 
-        /** The button with [label] inside the node tagged [inside] is shown whole and is at least 48 dp. */
+        /**
+         * The button with [label], tagged [inside] or inside the node tagged [inside], is shown whole and is at least
+         * 48 dp. Both lookups stay within [inside]: other buttons can show the same label, such as "Choose" and
+         * "Remove" in both picture rows (ui.md § 9.9).
+         */
         private fun assertWholeButton(label: String, inside: String) {
             val text = hasText(label) and hasAnyAncestor(hasTestTag(inside))
             assertWhole(compose.onNode(text, useUnmergedTree = true).assertIsDisplayed().textLayout())
-            compose.onNode(hasText(label) and hasClickAction()).assertTouchTarget()
+            // A node is not its own ancestor, so the button that carries the tag itself needs the first matcher.
+            val inScope = hasTestTag(inside) or hasAnyAncestor(hasTestTag(inside))
+            compose.onNode(hasText(label) and hasClickAction() and inScope).assertTouchTarget()
         }
 
         private companion object {

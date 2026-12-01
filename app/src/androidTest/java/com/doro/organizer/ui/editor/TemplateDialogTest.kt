@@ -6,9 +6,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.doro.organizer.session.GateState
@@ -26,7 +31,8 @@ import org.junit.runner.RunWith
 /**
  * testing.md I-86 (a), the template dialog alone (ui.md § 8.21, DEC-120 (3), (4); literals copied from ui.md § 11.6
  * and § 6.15): its title is a heading; the six templates in the owner's order, each one merged button with its name and
- * labels and a 48 dp touch target; "Cancel" dismisses; a tap hands over the English outline once.
+ * labels and a 48 dp touch target; "Cancel", fixed outside the scrolling list, is displayed with a 48 dp touch target
+ * and dismisses; a tap hands over the English outline once.
  */
 @RunWith(AndroidJUnit4::class)
 class TemplateDialogTest : ScriptedGateComposeTest() {
@@ -62,8 +68,12 @@ class TemplateDialogTest : ScriptedGateComposeTest() {
 
     @Test
     fun cancel_dismisses_andChoosesNothing() {
-        compose.onNodeWithText(CANCEL).performScrollTo().assertTouchTarget()
-        ui.click(compose.onNodeWithText(CANCEL))
+        // "Cancel" is alone in the confirm slot, outside the scrolling DialogContent, so it stays in view without a
+        // scroll (ui.md § 8.1, § 8.21); performScrollTo, and GateUi.click with it, fail on a node with no scrolling
+        // ancestor.
+        val cancel = compose.onNode(hasText(CANCEL) and hasClickAction() and hasAnyAncestor(hasTestTag(DIALOG)))
+        cancel.assertIsDisplayed().assertTouchTarget()
+        cancel.performClick()
 
         compose.runOnIdle {
             assertEquals(1, dismissals)
@@ -82,6 +92,8 @@ class TemplateDialogTest : ScriptedGateComposeTest() {
     }
 
     private companion object {
+        /** The dialog's test tag (ui.md § 12.8). */
+        const val DIALOG = "template_dialog"
         const val TITLE = "Choose a template"
         const val CANCEL = "Cancel"
 

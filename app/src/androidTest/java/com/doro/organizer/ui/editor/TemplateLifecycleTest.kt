@@ -28,9 +28,10 @@ import org.junit.runner.RunWith
 /**
  * testing.md L-63, a template note across lifecycle events (DEC-37 as amended, DEC-58, DEC-66, DEC-120 (5); ui.md
  * § 6.15): after process death an untouched outline comes back with its cursor and its menu item enabled and is not
- * kept, a typed one is; Home keeps a typed template note and no untouched one; a lock with the template dialog open
- * keeps nothing, the dialog is back after the unlock, and a pick then Back keeps nothing. A pick whose focus request is
- * still pending when the activity stops raises no keyboard after the return (DEC-120 (4), ui.md § 6.13).
+ * kept, a typed one is; Home keeps a typed template note and no untouched one; a lock with the template dialog open,
+ * in the phone's order (the activity stops, then the process, security.md § 7.7), keeps nothing and prompts only once
+ * the activity resumes, the dialog is back after the unlock, and a pick then Back keeps nothing. A pick whose focus
+ * request is still pending when the activity stops raises no keyboard after the return (DEC-120 (4), ui.md § 6.13).
  */
 @RunWith(AndroidJUnit4::class)
 class TemplateLifecycleTest : ListComposeTest() {
@@ -105,14 +106,24 @@ class TemplateLifecycleTest : ListComposeTest() {
         editor.createNote()
         openTemplateDialog()
 
+        // As on the phone: the activity stops, then the process ON_STOP locks (ProcessLifecycleOwner, security.md
+        // § 7.7), so the lock's auto-prompt waits for the next ON_RESUME (§ 7.3). Under a RESUMED activity it would
+        // prompt at once, and its detached unlock would wait for an answer that is scripted only below.
         awaitDetachedWork {
+            scene.moveActivityTo(Lifecycle.State.CREATED)
             GateScene.onMain { scene.process.moveTo(Lifecycle.State.CREATED) }
             runBlocking { scene.awaitGate(GateState.Locked(Resume.Ready)) }
         }
         assertEquals(0L, noteCount())
+        assertEquals("no prompt while the activity is stopped", 1, scene.gateway.prompts.size)
 
+        // The return, in the phone's order: the process ON_START comes first and only arms the prompt, which starts at
+        // the activity's ON_RESUME (§ 7.3). The answer is scripted before it, so a prompt started too early would be
+        // answered at once, joined with the ON_START's detached work and counted here, instead of being left open.
         scene.gateway.succeed()
-        GateScene.onMain { scene.process.moveTo(Lifecycle.State.RESUMED) }
+        awaitDetachedWork { GateScene.onMain { scene.process.moveTo(Lifecycle.State.RESUMED) } }
+        assertEquals("no prompt before the activity resumes", 1, scene.gateway.prompts.size)
+        scene.moveActivityTo(Lifecycle.State.RESUMED)
         awaitPrompts(2)
         scene.awaitGate(GateState.Ready)
         ui.awaitText(EditorUi.TEMPLATE_TITLE)

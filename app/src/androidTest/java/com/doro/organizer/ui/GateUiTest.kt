@@ -115,12 +115,17 @@ class GateUiTest {
             ui.assertNoShell() // hidden from accessibility services (ui.md § 10.6)
             assertTrue("the content stays composed under the overlay", contentConsumesAMessage())
 
-            // Keys that would move the focus or activate a control, a tap where the All tab is, and Back.
+            // Keys that would move the focus or activate a control, a tap where the All tab is, and Back. The keys go
+            // through the system, so they take the whole device out of touch mode, as a hardware keyboard does, and no
+            // tap of compose-ui-test brings it back: restoringTouchMode puts it back before the tap and fails the test
+            // if the system refuses, so no later test finds the device outside touch mode unnoticed.
             compose.onNodeWithTag(GateUi.MAINTENANCE).assertIsFocused()
-            listOf(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_ENTER).forEach {
-                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(it)
+            compose.restoringTouchMode(scene::onActivity) {
+                listOf(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_ENTER).forEach {
+                    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(it)
+                }
+                compose.onNodeWithTag(GateUi.MAINTENANCE).assertIsFocused()
             }
-            compose.onNodeWithTag(GateUi.MAINTENANCE).assertIsFocused()
             compose.onRoot().performTouchInput { click(Offset(allTab.x, allTab.y)) }
             ui.pressBack() // NavDisplay would return from the Project root to All (DEC-50)
 

@@ -35,6 +35,7 @@ import com.doro.organizer.session.Resume
 import com.doro.organizer.testing.GateUi
 import com.doro.organizer.testing.ScriptedGateComposeTest
 import com.doro.organizer.testing.themeScheme
+import com.doro.organizer.ui.outsideTouchMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -49,7 +50,8 @@ import org.junit.runner.RunWith
  * text, field and button, with the status bar in `background`; `Starting`, the opening moment after a progress or an
  * error screen, the open error, the recovery and the progress screens show no magenta pixel; without a picture no
  * panel exists and the screens look as before; a picture published while the lock screen shows fades in, and one
- * published while a password or the Forgot password screen shows leaves its field or button focused.
+ * published while a password or the Forgot password screen shows leaves its field or button focused (the button outside
+ * touch mode, as a hardware keyboard leaves it: only there does a button take focus).
  */
 @RunWith(AndroidJUnit4::class)
 class GatePictureUiTest : ScriptedGateComposeTest() {
@@ -272,7 +274,9 @@ class GatePictureUiTest : ScriptedGateComposeTest() {
 
     /**
      * Like a password field, a focused button of the Forgot password screen keeps its focus when the picture arrives:
-     * its content moves onto the panel without being rebuilt.
+     * its content moves onto the panel without being rebuilt. A button takes focus only outside touch mode, as with a
+     * hardware keyboard (ui.md § 12.7), so the check runs there ([outsideTouchMode]), which restores the touch mode
+     * afterwards and checks that the restore took effect.
      */
     @Test
     fun aPicturePublishedWhileTheForgotPasswordScreenShows_keepsTheButtonsFocus() {
@@ -282,14 +286,16 @@ class GatePictureUiTest : ScriptedGateComposeTest() {
         ui.click(GateUi.FORGOT)
         ui.awaitForgotScreen()
         ui.awaitTag(GateUi.FORGOT_RESET)
-        val reset = compose.onNodeWithTag(GateUi.FORGOT_RESET)
-        reset.requestFocus()
-        reset.assertIsFocused()
+        compose.outsideTouchMode(scene::onActivity) {
+            val reset = compose.onNodeWithTag(GateUi.FORGOT_RESET)
+            reset.requestFocus()
+            reset.assertIsFocused()
 
-        scene.pictures.state.value = withPicture()
-        ui.awaitTag(PANEL)
+            scene.pictures.state.value = withPicture()
+            ui.awaitTag(PANEL)
 
-        reset.assertIsFocused()
+            reset.assertIsFocused()
+        }
     }
 
     /**
