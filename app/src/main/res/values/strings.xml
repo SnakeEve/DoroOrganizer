@@ -160,6 +160,33 @@
     <string name="content_truncated">Notes are limited to 200,000 characters. The text was cut at that limit.</string>
     <string name="content_lines_truncated">Notes are limited to 100,000 lines. The text was cut at that limit.</string>
     <string name="editor_save_failed">The note could not be saved. %1$s</string>
+    <string name="template_dialog_title">Choose a template</string>
+    <!-- Quoted: aapt trims unquoted leading and trailing whitespace. -->
+    <string name="template_title_line">"%1$s – "</string>
+    <string name="template_label_line">"%1$s: "</string>
+    <string name="template_name_one_on_one">1:1</string>
+    <string name="template_name_meeting">Meeting</string>
+    <string name="template_name_interview">Interview</string>
+    <string name="template_name_analysis">Analysis</string>
+    <string name="template_name_decision">Decision</string>
+    <string name="template_name_risk">Risk</string>
+    <string name="template_label_agreed">Agreed</string>
+    <string name="template_label_follow_up">Follow-up</string>
+    <string name="template_label_topics">Topics</string>
+    <string name="template_label_outcomes">Outcomes</string>
+    <string name="template_label_actions">Actions</string>
+    <string name="template_label_purpose">Purpose</string>
+    <string name="template_label_key_points">Key points</string>
+    <string name="template_label_questions">Questions</string>
+    <string name="template_label_recommendation">Recommendation</string>
+    <string name="template_label_summary">Summary</string>
+    <string name="template_label_evidence">Evidence</string>
+    <string name="template_label_decided">Decided</string>
+    <string name="template_label_context">Context</string>
+    <string name="template_label_options">Options</string>
+    <string name="template_label_mitigation">Mitigation</string>
+    <string name="template_label_impact">Impact</string>
+    <string name="template_label_likelihood">Likelihood</string>
 
     <!-- EntityPicker (ui.md § 11.7). -->
     <string name="picker_title_add_people">Add people</string>

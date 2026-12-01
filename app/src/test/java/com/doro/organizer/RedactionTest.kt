@@ -73,6 +73,7 @@ import com.doro.organizer.ui.editor.EditorDialog
 import com.doro.organizer.ui.editor.EditorUiState
 import com.doro.organizer.ui.editor.LinkChip
 import com.doro.organizer.ui.editor.SavedDialog
+import com.doro.organizer.ui.editor.TemplateOutline
 import com.doro.organizer.ui.common.NoteRowUi
 import com.doro.organizer.ui.notes.ChipValue
 import com.doro.organizer.ui.notes.FilterChipUi
@@ -536,6 +537,7 @@ class RedactionTest {
             closed = false,
             openLinks = EntityKind.Person,
             openDelete = EntityKind.Project,
+            focusContent = true,
         )
 
         assertEquals(
@@ -563,6 +565,12 @@ class RedactionTest {
             listOf("DraftFields(noteId=4)", "Baseline(date=20774)", "Plain(DeleteImpact(Person, id=8, n=1, m=0))"),
             listOf(fields, baseline, dialog).map { it.toString() },
         )
+    }
+
+    /** I-39 (DEC-120 (6)): an outline prints its length and cursor only; wave B's own templates are user text. */
+    @Test
+    fun templateOutline_printsLengthAndCursorOnly() {
+        assertEquals("TemplateOutline(length=${SENTINEL.length}, cursor=0)", TemplateOutline(SENTINEL, 0).toString())
     }
 
     /**

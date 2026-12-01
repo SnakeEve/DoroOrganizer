@@ -50,6 +50,7 @@ internal fun EditorDialogs(state: EditorUiState, vm: EditorViewModel) {
         EditorDialog.DeleteNote -> DeleteNoteDialog(onConfirm = vm::deleteNote, onDismiss = vm::closeDialog)
         EditorDialog.Unlink -> UnlinkSheet(state, onUnlink = vm::removeLink, onDismiss = vm::closeDialog)
         EditorDialog.DatePicker -> EditorDateDialog(state, onConfirm = vm::setDate, onDismiss = vm::closeDialog)
+        EditorDialog.Template -> TemplateDialog(onChoose = vm::applyTemplate, onDismiss = vm::closeDialog)
         is EditorDialog.DeleteImpact -> EntityDeleteDialog(
             kind = dialog.kind,
             name = dialog.name,

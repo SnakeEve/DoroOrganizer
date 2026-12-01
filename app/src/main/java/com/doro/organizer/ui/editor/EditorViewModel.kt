@@ -3,6 +3,7 @@ package com.doro.organizer.ui.editor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,6 +27,7 @@ import com.doro.organizer.model.EntityKind
 import com.doro.organizer.model.NoteDetail
 import com.doro.organizer.model.NoteDraft
 import com.doro.organizer.model.SaveResult
+import com.doro.organizer.model.TextWhitespace
 import com.doro.organizer.settings.SettingsStore
 import com.doro.organizer.ui.NewNoteMarker
 import com.doro.organizer.ui.common.PickerResult
@@ -154,6 +156,7 @@ class EditorViewModel(
                 closed = screen.closed,
                 openLinks = screen.openLinks,
                 openDelete = screen.openDelete,
+                focusContent = screen.focusContent,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialState())
 
@@ -335,6 +338,51 @@ class EditorViewModel(
     }
 
     fun openDialog(dialog: EditorDialog) = setDialog(dialog)
+
+    // Templates (ui.md § 6.15, DEC-120).
+
+    /**
+     * Whether "Use template…" is enabled: only in an editor opened for a new note that has not asked to leave, while
+     * the content is blank by `TextWhitespace` or exactly the outline the template picked last put there, so a
+     * template never replaces typed text (DEC-120 (3)).
+     */
+    fun templateAvailable(): Boolean = key.noteId == null && !screen.value.closed &&
+        (TextWhitespace.isBlank(content.text) || content.text.contentEquals(saved.templateText))
+
+    /** "Use template…": opens the template dialog, an editor action (DEC-111 (7)), while a template is available. */
+    fun openTemplates() {
+        if (templateAvailable()) setDialog(EditorDialog.Template)
+    }
+
+    /**
+     * A tap on a template of the open template dialog (ui.md § 8.21, DEC-120 (4), (5)): closes the dialog and, while a
+     * template is still available, replaces the whole content with [outline] in one edit, the cursor at its
+     * [TemplateOutline.cursor]. The outline is no undo step when the history held none before the pick (DEC-104);
+     * otherwise the user's own steps stay and undo first reverts the pick. The outline becomes the content of a
+     * never-inserted note's initial value, so leaving it untouched inserts nothing; links, date and done stay. Then
+     * the content asks for focus once ([EditorUiState.focusContent]). Without the dialog open, as for a second tap
+     * before it is gone, nothing happens.
+     */
+    @OptIn(ExperimentalFoundationApi::class) // TextFieldState.undoState, foundation 1.12.1
+    internal fun applyTemplate(outline: TemplateOutline) {
+        if (screen.value.dialog != EditorDialog.Template) return
+        val available = templateAvailable()
+        setDialog(null)
+        if (!available) return
+        val hadHistory = content.undoState.canUndo
+        // `edit` runs no input transformation, so ContentCap never sees the outline; it records one undo step.
+        content.edit {
+            replace(0, length, outline.text)
+            selection = TextRange(outline.cursor)
+        }
+        if (!hadHistory) content.undoState.clearHistory()
+        saved.templateText = outline.text
+        if (fields.value.noteId == null) baseline = saved.initial
+        screen.update { it.copy(focusContent = true) }
+    }
+
+    /** The screen took the focus request of a template pick, or dropped it when the editor stopped (DEC-120 (4)). */
+    fun onContentFocused() = screen.update { it.copy(focusContent = false) }
 
     fun closeDialog() = setDialog(null)
 
@@ -729,6 +777,7 @@ class EditorViewModel(
         closed = false,
         openLinks = null,
         openDelete = null,
+        focusContent = false,
     )
 
     /**
@@ -761,6 +810,7 @@ class EditorViewModel(
         val closed: Boolean = false,
         val openLinks: EntityKind? = null,
         val openDelete: EntityKind? = null,
+        val focusContent: Boolean = false,
     ) {
         override fun toString() = "Screen(loaded=$loaded, closed=$closed)"
     }

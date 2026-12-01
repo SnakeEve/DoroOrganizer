@@ -3,7 +3,10 @@ package com.doro.organizer.ui.editor
 import android.os.Bundle
 import android.os.Parcel
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.delete
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SAVED_STATE_REGISTRY_OWNER_KEY
@@ -28,6 +31,7 @@ import com.doro.organizer.core.result.AppResult
 import com.doro.organizer.data.DatabaseHolder
 import com.doro.organizer.data.EntityRepository
 import com.doro.organizer.data.NoteRepository
+import com.doro.organizer.data.db.PREVIEW_EXPR
 import com.doro.organizer.model.EntityKind
 import com.doro.organizer.model.MAX_CONTENT_CHARS
 import com.doro.organizer.model.NewEntity
@@ -76,7 +80,11 @@ import org.junit.runner.RunWith
  * `saveable` content (ui.md § 6.3) and the `editorDialog` key included, survives a `Parcel` round trip and recreates
  * equal state, and a 200,000-unit draft is in it once, within the entry's share of the DEC-57 budget. Also I-59 (h):
  * a note inserted when a picker opened and then unlinked is marked for the list only once its last save returned
- * (DEC-110). Each editor lives in an [EntryOwner], whose saved state is captured the way Android captures it.
+ * (DEC-110). Also I-85, the device half (DEC-120 (5)): an untouched template note, one whose outline was erased with
+ * its prefill kept, or one whose prefill was removed, inserts nothing on Back; a person added inserts the outline with
+ * its stored preview; Save inserts it; and an editor recreated from the state captured after a pick inserts nothing on
+ * Back, but one row once a letter is typed. Each editor lives in an [EntryOwner], whose saved state is captured the
+ * way Android captures it.
  */
 @RunWith(AndroidJUnit4::class)
 class EditorViewModelTest {
@@ -320,6 +328,78 @@ class EditorViewModelTest {
         assertEquals(0L, count("SELECT COUNT(*) FROM note_persons WHERE note_id = ?", noteId))
     }
 
+    @Test
+    fun anUntouchedOrErasedTemplate_orItsPrefillRemoved_insertsNothingOnBack_butSaveInsertsItsOutline() = runBlocking {
+        val alice = rows.person("Alice", now)
+        val prefill = NotePrefill(personId = alice)
+        val untouched = loaded(EditorKey(null, visit = 1, prefill = prefill))
+        onMain { pickDecision(untouched) }
+        leave(untouched)
+        assertEquals(0L, count("SELECT COUNT(*) FROM notes"))
+
+        val erased = loaded(EditorKey(null, visit = 1, prefill = prefill))
+        onMain {
+            pickDecision(erased)
+            erased.content.edit { delete(0, length) }
+        }
+        leave(erased)
+        assertEquals("the outline erased, the prefill kept", 0L, count("SELECT COUNT(*) FROM notes"))
+
+        val removed = loaded(EditorKey(null, visit = 1, prefill = prefill))
+        onMain {
+            pickDecision(removed)
+            removed.removeLink(EntityKind.Person, removed.uiState.value.people.single())
+        }
+        leave(removed)
+        assertEquals(0L, count("SELECT COUNT(*) FROM notes"))
+
+        onMain { removed.save() }
+        settle()
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes WHERE content = ?", DECISION))
+        assertEquals(0L, count("SELECT COUNT(*) FROM note_persons"))
+    }
+
+    @Test
+    fun aPersonAddedToAnUntouchedTemplate_insertsOneRow_withTheOutlineAndItsPreview() = runBlocking {
+        val bob = rows.person("Bob", now)
+        val vm = loaded(EditorKey(null, visit = 1))
+        onMain {
+            pickDecision(vm)
+            vm.onPickerResult(PickerResult.Links(EntityKind.Person, setOf(bob), emptyList()))
+        }
+
+        leave(vm)
+
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes"))
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes WHERE content = ? AND preview IS $PREVIEW_EXPR", DECISION))
+        assertEquals(1L, count("SELECT COUNT(*) FROM note_persons WHERE person_id = ?", bob))
+    }
+
+    @Test
+    fun recreatedFromStateCapturedAfterAPick_insertsNothingOnBack_butOneRowOnceALetterIsTyped() = runBlocking {
+        val entry = newEntry()
+        val vm = loaded(EditorKey(null, visit = 1), entry)
+        onMain { pickDecision(vm) }
+        val captured = onMain { entry.saveState() }.parcelled() // a process death after the pick
+
+        val restored = loaded(EditorKey(null, visit = 1), newEntry(captured))
+        assertEquals(DECISION, onMain { restored.content.text.toString() })
+        assertEquals(TextRange(11), onMain { restored.content.selection })
+        leave(restored)
+        assertEquals(0L, count("SELECT COUNT(*) FROM notes"))
+
+        onMain { restored.content.edit { insert(11, "Q") } }
+        leave(restored)
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes"))
+        assertEquals(1L, count("SELECT COUNT(*) FROM notes WHERE content = ?", DECISION.replace("– ", "– Q")))
+    }
+
+    /** "Use template…", then Decision in the template dialog. Main thread only. */
+    private fun pickDecision(vm: EditorViewModel) {
+        vm.openTemplates()
+        vm.applyTemplate(TemplateOutline(DECISION, 11))
+    }
+
     /** A new entry, or one recreated from the [restored] state of an earlier one; cleared after the test. */
     private suspend fun newEntry(restored: Bundle? = null): EntryOwner = onMain { EntryOwner(restored).also(entries::add) }
 
@@ -412,6 +492,9 @@ class EditorViewModelTest {
 
     private companion object {
         val TIMEOUT = 10.seconds
+
+        /** Decision's English outline (ui.md § 6.15); its cursor is 11, after "Decision – ". */
+        const val DECISION = "Decision – \nDecided: \nContext: \nOptions: "
 
         /** A draft with an accented letter and a surrogate pair, so the round trip keeps more than ASCII. */
         const val DRAFT = "Call Bob é 😀"

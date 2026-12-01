@@ -54,25 +54,30 @@ internal data class Baseline(
 }
 
 /**
- * Whether leaving with [fields] and [content] writes (ui.md § 6.8): a new note only when it differs from its initial
- * [baseline] and is not blank (no content, no date, unchecked, no links, nothing created), so "+ then Back" and a
- * removed prefill insert nothing; a stored note when content (exact `String` equality), date or links differ.
+ * Whether leaving with [fields] and [content] writes (ui.md § 6.8): a stored note when content (exact `String`
+ * equality), date or links differ; a new note only when it differs from its initial [baseline] and is not blank (no
+ * content of its own, no date, unchecked, no links, nothing created), so "+ then Back" and a removed prefill insert
+ * nothing (DEC-37).
  */
 internal fun savesOnLeave(fields: DraftFields, content: String, baseline: Baseline): Boolean {
     val linksDiffer = fields.personIds != baseline.personIds || fields.projectIds != baseline.projectIds ||
         fields.newPersons.isNotEmpty() || fields.newProjects.isNotEmpty()
-    val differs = content != baseline.content || fields.date != baseline.date || linksDiffer
-    if (fields.noteId != null) return differs
-    val blank = content.isEmpty() && fields.date == null && !fields.checked && fields.personIds.isEmpty() &&
+    if (fields.noteId != null) return content != baseline.content || fields.date != baseline.date || linksDiffer
+    // Empty content and the outline of the template picked last both count as the initial content, so an untouched
+    // or erased outline inserts nothing, the tab's prefill kept or removed (DEC-120 (5)).
+    val initialContent = content.isEmpty() || content == baseline.content
+    val differs = !initialContent || fields.date != baseline.date || fields.checked != baseline.checked || linksDiffer
+    val blank = initialContent && fields.date == null && !fields.checked && fields.personIds.isEmpty() &&
         fields.projectIds.isEmpty() && fields.newPersons.isEmpty() && fields.newProjects.isEmpty()
-    return (differs || fields.checked != baseline.checked) && !blank
+    return differs && !blank
 }
 
 /**
  * The editor's keys in its entry's `SavedStateHandle` (ui.md § 6.14): the draft fields and `draftKey`, the initial
- * value of a new note, the `dataEpoch` the draft belongs to (architecture.md § Data reset), `focusRequested`,
- * `editorDialog`, whether the draft was loaded or discarded, and the ids each links picker opened with. The content
- * is saved by [ContentStateSaver] under [KEY_CONTENT]; the stored state of a saved note is not saved, it is reloaded.
+ * value of a new note with `templateText`, the `dataEpoch` the draft belongs to (architecture.md § Data reset),
+ * `focusRequested`, `editorDialog`, whether the draft was loaded or discarded, and the ids each links picker opened
+ * with. The content is saved by [ContentStateSaver] under [KEY_CONTENT]; the stored state of a saved note is not
+ * saved, it is reloaded.
  */
 internal class EditorSavedState(private val handle: SavedStateHandle) {
     /** The entry existed before: its draft is restored, not created. */
@@ -123,16 +128,29 @@ internal class EditorSavedState(private val handle: SavedStateHandle) {
             putCreated(KEY_NEW_PROJECT_KEYS, KEY_NEW_PROJECT_NAMES, value.newProjects)
         }
 
-    /** The initial value of a new note: its prefill (DEC-37); the content of a new note starts empty. */
+    /**
+     * The outline that the template picked last put into a never-inserted note, null when none did (DEC-120 (5)):
+     * the content of its [initial] value.
+     */
+    var templateText: String?
+        get() = handle[KEY_TEMPLATE_TEXT]
+        set(value) = handle.set(KEY_TEMPLATE_TEXT, value)
+
+    /**
+     * The initial value of a new note: its prefill (DEC-37); the content of a new note starts empty, or as the outline
+     * its last template put there ([templateText], DEC-120 (5)). Writing it writes [templateText] too, so dropping a
+     * deleted entity from it (`initial = initial.without(…)`) keeps the outline after a process death.
+     */
     var initial: Baseline
         get() = Baseline(
-            content = "",
+            content = templateText.orEmpty(),
             date = handle[KEY_INITIAL_DATE],
             checked = handle[KEY_INITIAL_CHECKED] ?: false,
             personIds = ids(KEY_INITIAL_PERSON_IDS),
             projectIds = ids(KEY_INITIAL_PROJECT_IDS),
         )
         set(value) {
+            templateText = value.content.ifEmpty { null }
             handle[KEY_INITIAL_DATE] = value.date
             handle[KEY_INITIAL_CHECKED] = value.checked
             handle[KEY_INITIAL_PERSON_IDS] = value.personIds.toLongArray()
@@ -181,6 +199,7 @@ internal class EditorSavedState(private val handle: SavedStateHandle) {
         const val KEY_INITIAL_CHECKED = "initialChecked"
         const val KEY_INITIAL_PERSON_IDS = "initialPersonIds"
         const val KEY_INITIAL_PROJECT_IDS = "initialProjectIds"
+        const val KEY_TEMPLATE_TEXT = "templateText"
         const val KEY_EPOCH = "epoch"
         const val KEY_LOADED = "loaded"
         const val KEY_DISCARDED = "discarded"

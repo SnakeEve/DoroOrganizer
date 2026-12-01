@@ -1,5 +1,6 @@
 package com.doro.organizer.ui.editor
 
+import androidx.lifecycle.SavedStateHandle
 import com.doro.organizer.model.EntityKind
 import com.doro.organizer.model.NewEntity
 import org.junit.Assert.assertEquals
@@ -9,12 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The editor's save-on-leave rule (ui.md § 6.8, DEC-37; the ViewModel side of testing.md I-36) and the saved form of
- * its dialogs (ui.md § 6.14, key `editorDialog`; I-38).
+ * The editor's save-on-leave rule (ui.md § 6.8, DEC-37; the ViewModel side of testing.md I-36), with a template's
+ * outline in the initial value (DEC-120 (5); I-85), and the saved form of its dialogs (ui.md § 6.14, key
+ * `editorDialog`; I-38).
  */
 class EditorDraftTest {
     private val prefilled = fields(personIds = setOf(3), date = 20_774)
     private val initial = prefilled.baseline("")
+    private val outlined = prefilled.baseline(OUTLINE)
 
     @Test
     fun aNewBlankDraft_isNotSaved() {
@@ -48,6 +51,52 @@ class EditorDraftTest {
     }
 
     @Test
+    fun anUntouchedTemplateOutline_isNotSaved_withOrWithoutAPrefill() {
+        assertFalse(savesOnLeave(prefilled, OUTLINE, outlined))
+        assertFalse(savesOnLeave(fields(), OUTLINE, fields().baseline(OUTLINE)))
+    }
+
+    @Test
+    fun aTemplateOutlineWithItsPrefillRemoved_differsButIsBlank_soItIsNotSaved() {
+        assertFalse(savesOnLeave(fields(), OUTLINE, outlined))
+    }
+
+    @Test
+    fun anErasedTemplateOutline_isBlank_soItIsNotSaved() {
+        assertFalse(savesOnLeave(fields(), "", fields().baseline(OUTLINE)))
+        assertFalse(savesOnLeave(fields(), "", outlined))
+    }
+
+    @Test
+    fun anErasedTemplateOutline_withItsPrefillKept_isUnchanged_soItIsNotSaved() {
+        assertFalse(savesOnLeave(prefilled, "", outlined))
+    }
+
+    @Test
+    fun aTemplateOutline_isSavedForAnyOtherContent_link_date_check_orCreatedEntity() {
+        assertTrue(savesOnLeave(prefilled, OUTLINE.replace("– ", "– Budget"), outlined))
+        assertTrue(savesOnLeave(prefilled, "$OUTLINE ", outlined))
+        assertTrue(savesOnLeave(prefilled.copy(projectIds = setOf(4)), OUTLINE, outlined))
+        assertTrue(savesOnLeave(prefilled.copy(date = 20_775), OUTLINE, outlined))
+        assertTrue(savesOnLeave(prefilled.copy(checked = true), OUTLINE, outlined))
+        assertTrue(savesOnLeave(prefilled.copy(newPersons = listOf(NewEntity("k", "Dora"))), OUTLINE, outlined))
+        assertTrue("erased, with the date changed", savesOnLeave(prefilled.copy(date = 20_775), "", outlined))
+        assertTrue("erased, with a link added", savesOnLeave(prefilled.copy(projectIds = setOf(4)), "", outlined))
+        val unprefilled = fields().baseline(OUTLINE)
+        assertTrue("a link added without a prefill", savesOnLeave(fields(personIds = setOf(3)), OUTLINE, unprefilled))
+    }
+
+    @Test
+    fun aStoredNoteHoldingAnOutline_isSavedOnlyWhenContentDateOrLinksDiffer_asAnyStoredNote() {
+        val stored = fields(noteId = 1)
+        val base = stored.baseline(OUTLINE)
+
+        assertFalse(savesOnLeave(stored, OUTLINE, base))
+        assertTrue("the blank rule is a new note's only", savesOnLeave(stored, "", base))
+        assertTrue(savesOnLeave(stored, "$OUTLINE.", base))
+    }
+
+    @Test
     fun aStoredNote_isSavedOnlyWhenContentDateOrLinksDiffer() {
         val stored = fields(noteId = 1, personIds = setOf(3))
         val base = stored.baseline("text")
@@ -77,11 +126,26 @@ class EditorDraftTest {
     }
 
     @Test
+    fun writingTheInitialValue_writesItsOutline_soDroppingADeletedEntityKeepsIt() {
+        val saved = EditorSavedState(SavedStateHandle())
+        saved.initial = initial // the editor opened with its prefill
+        saved.templateText = OUTLINE // a pick
+
+        saved.initial = saved.initial.without(EntityKind.Person, 3) // the prefilled person deleted meanwhile
+
+        assertEquals(OUTLINE, saved.templateText)
+        assertEquals(fields(date = 20_774).baseline(OUTLINE), saved.initial)
+        saved.initial = prefilled.baseline("")
+        assertNull("an empty initial content saves no outline", saved.templateText)
+    }
+
+    @Test
     fun everyDialog_roundTripsThroughItsKey_andAnImpactKeepsOnlyKindAndId() {
-        val plain = listOf(EditorDialog.DeleteNote, EditorDialog.Unlink, EditorDialog.DatePicker)
+        val plain =
+            listOf(EditorDialog.DeleteNote, EditorDialog.Unlink, EditorDialog.DatePicker, EditorDialog.Template)
         val impact = EditorDialog.DeleteImpact(EntityKind.Project, 12, "Alpha", n = 3, m = 1)
 
-        assertEquals(listOf("DeleteNote", "Unlink", "DatePicker"), plain.map { it.toKey() })
+        assertEquals(listOf("DeleteNote", "Unlink", "DatePicker", "Template"), plain.map { it.toKey() })
         assertEquals(plain.map { SavedDialog.Plain(it) }, plain.map { savedDialogOf(it.toKey()) })
         assertEquals("DeleteImpact:Project:12", impact.toKey())
         assertEquals(SavedDialog.Impact(EntityKind.Project, 12), savedDialogOf(impact.toKey()))
@@ -102,4 +166,9 @@ class EditorDraftTest {
         personIds: Set<Long> = emptySet(),
         projectIds: Set<Long> = emptySet(),
     ) = DraftFields(noteId, date, false, personIds, projectIds, emptyList(), emptyList())
+
+    private companion object {
+        /** Decision's English outline (ui.md § 6.15). */
+        const val OUTLINE = "Decision – \nDecided: \nContext: \nOptions: "
+    }
 }

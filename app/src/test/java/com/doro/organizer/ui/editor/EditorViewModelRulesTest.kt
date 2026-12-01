@@ -1,7 +1,10 @@
 package com.doro.organizer.ui.editor
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.delete
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -51,8 +54,9 @@ import org.junit.Test
  * (testing.md I-08, JVM part; Q14), a load that undo never reverts (DEC-104), a vanished note, an older data epoch,
  * the deletes, the checkbox of a saved note, the chip names and the picker results, the save before the Add pickers
  * (I-62 (c), DEC-111 (7)) and before the delete picker (I-67 (c), DEC-111 (8)) over an entity created in an earlier
- * visit, and the mark of a new note when the editor's entry is cleared (I-59 (g), DEC-110). The same rules over the
- * real repositories are `EditorViewModelTest` (I-36).
+ * visit, the mark of a new note when the editor's entry is cleared (I-59 (g), DEC-110), and the templates: a pick,
+ * its undo rule, availability and the save rule of DEC-120 (5) (I-85). The same rules over the real repositories are
+ * `EditorViewModelTest` (I-36, I-85).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelRulesTest {
@@ -1052,6 +1056,317 @@ class EditorViewModelRulesTest {
         settings.onDataReplaced()
     }
 
+    // Templates (I-85; DEC-120 (3)–(5), ui.md § 6.15).
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aPick_fillsTheOutline_atItsCursor_withoutAnUndoStep_closesTheDialog_andAsksForFocusOnce() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+
+        vm.openTemplates()
+        assertEquals(EditorDialog.Template, vm.uiState.value.dialog)
+        vm.applyTemplate(DECISION)
+
+        assertEquals(DECISION.text, vm.content.text.toString())
+        assertEquals(TextRange(11), vm.content.selection)
+        assertFalse("the outline is no undo step", vm.content.undoState.canUndo)
+        assertNull(vm.uiState.value.dialog)
+        assertTrue(vm.uiState.value.focusContent)
+        vm.onContentFocused()
+        assertFalse(vm.uiState.value.focusContent)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aPickAfterTextTypedAndErased_keepsTheHistory_andTheFirstUndoRevertsThePick() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        vm.content.edit { append("x") }
+        vm.content.edit { delete(0, length) }
+
+        pick(vm, DECISION)
+        assertEquals(DECISION.text, vm.content.text.toString())
+        vm.content.undoState.undo()
+        assertEquals("", vm.content.text.toString())
+        vm.content.undoState.undo()
+
+        assertEquals("the user's own step is still there", "x", vm.content.text.toString())
+    }
+
+    @Test
+    fun aPickWithoutTheDialogOpen_orASecondTap_doesNothing() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+
+        vm.applyTemplate(DECISION)
+        assertEquals("", vm.content.text.toString())
+        assertFalse(vm.uiState.value.focusContent)
+
+        pick(vm, DECISION)
+        vm.onContentFocused()
+        vm.applyTemplate(MEETING) // a second tap before the dialog is gone
+
+        assertEquals(DECISION.text, vm.content.text.toString())
+        assertFalse(vm.uiState.value.focusContent)
+    }
+
+    @Test
+    fun aPickOverBlankText_replacesItWhole_whereverTheCursorWas() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        vm.content.edit {
+            append(" \n\t ")
+            selection = TextRange(2)
+        }
+
+        pick(vm, DECISION)
+
+        assertEquals("the blanks are replaced, not kept", DECISION.text, vm.content.text.toString())
+        assertEquals(TextRange(DECISION.cursor), vm.content.selection)
+    }
+
+    @Test
+    fun aPickAfterTextArrivedWhileTheDialogWasOpen_closesTheDialog_andChangesNothing() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        vm.openTemplates()
+        vm.content.edit { append("x") }
+
+        vm.applyTemplate(DECISION)
+
+        assertEquals("typed text is never replaced", "x", vm.content.text.toString())
+        assertNull(vm.uiState.value.dialog)
+        assertFalse(vm.uiState.value.focusContent)
+        vm.saveOnLeave()
+        assertEquals(StoredNote("x"), notes.notes.values.single())
+    }
+
+    @Test
+    fun templates_areAvailableOnBlankOrUntouchedText_onlyForANewNote_andNeverOnceTheEditorClosed() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        assertTrue("empty", vm.templateAvailable())
+        vm.content.edit { append(" \n\t") }
+        assertTrue("spaces and line breaks", vm.templateAvailable())
+        pick(vm, DECISION)
+        assertTrue("the untouched outline", vm.templateAvailable())
+
+        vm.content.edit { insert(DECISION.cursor, "Q") }
+        assertFalse("typed", vm.templateAvailable())
+        vm.openTemplates()
+        assertNull("no dialog while unavailable", vm.uiState.value.dialog)
+        vm.content.edit { delete(0, length) }
+        assertTrue("cleared again", vm.templateAvailable())
+
+        notes.notes[7] = StoredNote("")
+        val stored = editor(EditorKey(7, visit = 2))
+        collect(stored)
+        assertFalse("a stored note, blank or not", stored.templateAvailable())
+        stored.openTemplates()
+        assertNull(stored.uiState.value.dialog)
+
+        vm.save()
+        assertTrue(vm.uiState.value.closed)
+        assertFalse("a closed editor", vm.templateAvailable())
+    }
+
+    @Test
+    fun anUntouchedTemplate_insertsNothing() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 1, "Alice")
+        val vm = editor(EditorKey(null, visit = 1, prefill = NotePrefill(personId = 1)))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.saveOnLeave()
+
+        assertEquals(0, notes.saves.size)
+    }
+
+    @Test
+    fun aPickedTemplateWithItsPrefillRemoved_insertsNothing() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 1, "Alice")
+        val vm = editor(EditorKey(null, visit = 1, prefill = NotePrefill(personId = 1)))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.removeLink(EntityKind.Person, vm.uiState.value.people.single())
+        vm.saveOnLeave()
+
+        assertEquals(0, notes.saves.size)
+    }
+
+    @Test
+    fun anErasedTemplateWithItsPrefillKept_insertsNothing() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 1, "Alice")
+        val vm = editor(EditorKey(null, visit = 1, prefill = NotePrefill(personId = 1)))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.content.edit { delete(0, length) }
+        vm.saveOnLeave()
+
+        assertEquals(0, notes.saves.size)
+    }
+
+    @Test
+    fun anErasedTemplateWithADateAdded_insertsTheEmptyNote() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 1, "Alice")
+        val vm = editor(EditorKey(null, visit = 1, prefill = NotePrefill(personId = 1)))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.content.edit { delete(0, length) }
+        vm.setDate(20_774)
+        vm.saveOnLeave()
+
+        assertEquals(StoredNote("", date = 20_774, persons = setOf(1)), notes.notes.values.single())
+    }
+
+    @Test
+    fun aPersonAddedToAnUntouchedTemplate_insertsTheNoteWithItsOutline() = runTest(dispatcher) {
+        entities.put(EntityKind.Person, 2, "Bob")
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.onPickerResult(PickerResult.Links(EntityKind.Person, setOf(2), emptyList()))
+        vm.saveOnLeave()
+
+        assertEquals(1, notes.saves.size)
+        assertEquals(StoredNote(DECISION.text, persons = setOf(2)), notes.notes.values.single())
+    }
+
+    @Test
+    fun aTopicTypedIntoTheOutline_insertsTheNoteOnce() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.content.edit { insert(DECISION.cursor, "Budget") }
+        vm.saveOnLeave()
+        vm.saveOnLeave()
+
+        assertEquals(1, notes.saves.size)
+        assertEquals("Decision – Budget\nDecided: \nContext: \nOptions: ", notes.notes.values.single().content)
+    }
+
+    @Test
+    fun saveOnAnUntouchedTemplate_insertsItWithItsOutline() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+
+        pick(vm, DECISION)
+        vm.save()
+
+        assertEquals(1, notes.saves.size)
+        assertEquals(DECISION.text, notes.notes.values.single().content)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aSecondTemplateOverAnUntouchedFirst_replacesIt_andInsertsNothing() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+
+        pick(vm, DECISION)
+        pick(vm, MEETING)
+        vm.saveOnLeave()
+
+        assertEquals(MEETING.text, vm.content.text.toString())
+        assertFalse("undo never brings back the first outline", vm.content.undoState.canUndo)
+        assertEquals(0, notes.saves.size)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun undoAfterTyping_revertsOnlyTheTyping_andLeavingThenInsertsNothing() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        pick(vm, DECISION)
+        vm.content.edit { insert(DECISION.cursor, "Budget") }
+
+        vm.content.undoState.undo()
+        vm.saveOnLeave()
+
+        assertEquals(DECISION.text, vm.content.text.toString())
+        assertFalse(vm.content.undoState.canUndo)
+        assertEquals(0, notes.saves.size)
+    }
+
+    /**
+     * The state copied as in [aRestoredDraft_adoptsTheInsertItsLostStateMissed]: a JVM `SavedStateHandle` cannot
+     * restore `ContentStateSaver`'s content, so the outline and its cursor are put back by hand, as the real restore
+     * does (the device half of I-85 restores it through a `Parcel`).
+     */
+    @Test
+    fun aRebuiltEditor_keepsTheOutlineAsItsInitialContent_andTheOpenTemplateDialog() = runTest(dispatcher) {
+        val restored = rebuiltAfterAPick(keepTemplateText = true)
+        collect(restored)
+
+        assertEquals(EditorDialog.Template, restored.uiState.value.dialog)
+        restored.saveOnLeave()
+        assertEquals("an untouched outline", 0, notes.saves.size)
+        restored.content.edit { insert(DECISION.cursor, "Q") }
+        restored.saveOnLeave()
+
+        assertEquals(1, notes.inserts)
+        assertEquals("Decision – Q\nDecided: \nContext: \nOptions: ", notes.notes.values.single().content)
+    }
+
+    @Test
+    fun aRebuiltEditorWithoutTheSavedOutline_insertsTheOutline_theNegativeControl() = runTest(dispatcher) {
+        val restored = rebuiltAfterAPick(keepTemplateText = false)
+        collect(restored)
+
+        restored.saveOnLeave()
+
+        assertEquals(DECISION.text, notes.notes.values.single().content)
+    }
+
+    @Test
+    fun aPickOnADraftAlreadyInsertedByALeave_isWrittenOnLeave_toTheSameNote() = runTest(dispatcher) {
+        val vm = editor(EditorKey(null, visit = 1))
+        collect(vm)
+        vm.setDate(20_774)
+        vm.saveOnLeave() // a picker or Home covered the editor: the first insert
+        val noteId = notes.notes.keys.single()
+
+        pick(vm, DECISION)
+        vm.saveOnLeave()
+
+        assertEquals(2, notes.saves.size)
+        assertEquals(noteId, notes.saves.last().noteId)
+        assertEquals(DECISION.text, notes.notes.getValue(noteId).content)
+    }
+
+    /** The template dialog opened and [outline] tapped. */
+    private fun pick(vm: EditorViewModel, outline: TemplateOutline) {
+        vm.openTemplates()
+        vm.applyTemplate(outline)
+    }
+
+    /**
+     * An editor rebuilt from the state of one that picked Decision and opened the template dialog again, without
+     * `templateText` unless [keepTemplateText]; its content holds the outline at its cursor.
+     */
+    private fun TestScope.rebuiltAfterAPick(keepTemplateText: Boolean): EditorViewModel {
+        val handle = SavedStateHandle()
+        val before = editor(EditorKey(null, visit = 1), handle)
+        collect(before)
+        pick(before, DECISION)
+        before.openTemplates()
+        val captured = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) })
+        if (!keepTemplateText) captured.remove<String>(EditorSavedState.KEY_TEMPLATE_TEXT)
+
+        val restored = editor(EditorKey(null, visit = 1), captured)
+        restored.content.edit {
+            replace(0, length, DECISION.text)
+            selection = TextRange(DECISION.cursor)
+        }
+        return restored
+    }
+
     /** A collected editor of [key] whose draft holds an entity of [kind] named [name], created in a picker visit. */
     private fun TestScope.createdEarlier(key: EditorKey, kind: EntityKind, name: String): EditorViewModel {
         val vm = editor(key)
@@ -1147,4 +1462,10 @@ class EditorViewModelRulesTest {
         backgroundScope,
         AppDispatchers(dispatcher, dispatcher, dispatcher),
     )
+
+    private companion object {
+        /** The English outlines of Decision and Meeting (ui.md § 6.15), as the dialog hands them over. */
+        val DECISION = TemplateOutline("Decision – \nDecided: \nContext: \nOptions: ", 11)
+        val MEETING = TemplateOutline("Meeting – \nOutcomes: \nActions: \nPurpose: ", 10)
+    }
 }
