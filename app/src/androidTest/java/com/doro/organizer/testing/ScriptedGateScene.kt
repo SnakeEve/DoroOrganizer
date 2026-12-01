@@ -5,11 +5,13 @@ import android.app.Application
 import android.os.Bundle
 import android.view.ViewTreeObserver
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.doro.organizer.MainActivity
 import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.external.ExternalKind
+import com.doro.organizer.core.launcher.LauncherIcons
 import com.doro.organizer.session.GateState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -49,6 +51,12 @@ class ScriptedGateScene(settingsRead: Boolean = true) {
      */
     var wrapExternalActivities: ((ExternalActivities) -> ExternalActivities)? = null
 
+    /**
+     * Replaces the switch of the launcher aliases (DEC-119), for a test that scripts it ([FakeLauncherIcons]); null
+     * keeps the production one. Set it in the test's constructor, before the rules run.
+     */
+    var launcherIcons: LauncherIcons? = null
+
     val app = DoroAppRule(autoStart = false) {
         appTime = time
         settingsStore = settings
@@ -62,6 +70,7 @@ class ScriptedGateScene(settingsRead: Boolean = true) {
             ScriptedLaunchFailures(this@ScriptedGateScene.wrapExternalActivities?.invoke(real) ?: real, launchFailures)
         }
         backgroundPictures = pictures
+        launcherIcons = this@ScriptedGateScene.launcherIcons
     }
 
     private var scenario: ActivityScenario<MainActivity>? = null
@@ -140,6 +149,11 @@ class ScriptedGateScene(settingsRead: Boolean = true) {
         } finally {
             application.unregisterActivityLifecycleCallbacks(firstLayoutOfTheNewActivity)
         }
+    }
+
+    /** Moves the launched `MainActivity` to [state]; CREATED stops it, as the Home button does. */
+    fun moveActivityTo(state: Lifecycle.State) {
+        checkNotNull(scenario) { "not launched" }.moveToState(state)
     }
 
     /** Runs [block] on the main thread with the launched `MainActivity`. */

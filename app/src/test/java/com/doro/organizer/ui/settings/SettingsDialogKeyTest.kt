@@ -1,5 +1,6 @@
 package com.doro.organizer.ui.settings
 
+import com.doro.organizer.model.AppIcon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,7 +18,8 @@ class SettingsDialogKeyTest {
         SettingsDialog.LockOffPassword,
         SettingsDialog.Notices,
         SettingsDialog.Theme,
-    ) + KeyFlow.entries.map(SettingsDialog::KeyChange)
+        SettingsDialog.AppIconList,
+    ) + KeyFlow.entries.map(SettingsDialog::KeyChange) + AppIcon.entries.map(SettingsDialog::AppIconConfirm)
 
     @Test
     fun everyDialog_survivesItsKey() {
@@ -27,9 +29,12 @@ class SettingsDialogKeyTest {
 
     @Test
     fun aMissingOrUnknownKey_opensNoDialog() {
-        for (key in listOf(null, "", "Gone", "KeyChange:Gone", "BackupPassword:", "PlainBackupWarning:elsewhere")) {
-            assertNull(key, settingsDialogOf(key))
-        }
+        val unknown = listOf(
+            null, "", "Gone", "KeyChange:Gone", "BackupPassword:", "PlainBackupWarning:elsewhere",
+            // An app icon key is case-sensitive, and an unknown one is no Default (unlike AppIcon.fromKey).
+            "AppIconConfirm:ark", "AppIconConfirm:", "AppIconConfirm", "AppIconConfirm:Doro",
+        )
+        for (key in unknown) assertNull(key, settingsDialogOf(key))
     }
 
     @Test
@@ -37,5 +42,8 @@ class SettingsDialogKeyTest {
         assertEquals("KeyChange:SetPassword", SettingsDialog.KeyChange(KeyFlow.SetPassword).toKey())
         assertEquals("BackupPassword:share", SettingsDialog.BackupPassword(share = true).toKey())
         assertEquals("Theme", SettingsDialog.Theme.toKey())
+        assertEquals("AppIconList", SettingsDialog.AppIconList.toKey())
+        assertEquals("AppIconConfirm:default", SettingsDialog.AppIconConfirm(AppIcon.Default).toKey())
+        assertEquals("AppIconConfirm:doro", SettingsDialog.AppIconConfirm(AppIcon.Doro).toKey())
     }
 }

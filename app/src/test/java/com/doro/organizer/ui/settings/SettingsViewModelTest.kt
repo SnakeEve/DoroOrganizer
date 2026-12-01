@@ -12,6 +12,7 @@ import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.core.external.ExternalRequest
 import com.doro.organizer.core.external.ExternalResult
+import com.doro.organizer.core.launcher.SwitchOutcome
 import com.doro.organizer.core.messages.DefaultAppMessages
 import com.doro.organizer.core.messages.UiText
 import com.doro.organizer.core.messages.UserMessage
@@ -19,8 +20,12 @@ import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.result.AppResult
 import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
+import com.doro.organizer.data.maintenance.MaintenanceOp
 import com.doro.organizer.data.maintenance.MaintenanceResult
 import com.doro.organizer.data.maintenance.MaintenanceStatus
+import com.doro.organizer.data.maintenance.PipelineStep
+import com.doro.organizer.data.maintenance.RestorePreview
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.model.PictureSlot
@@ -34,6 +39,7 @@ import com.doro.organizer.security.ToggleOutcome
 import com.doro.organizer.settings.Settings
 import com.doro.organizer.testing.FakeAppTime
 import com.doro.organizer.testing.FakeBackgroundPictures
+import com.doro.organizer.testing.FakeLauncherIcons
 import com.doro.organizer.testing.FakeSettingsStore
 import com.doro.organizer.testing.unused
 import java.time.Instant
@@ -46,6 +52,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -64,8 +71,9 @@ import org.junit.Test
  * half, `BackupUiTest`): the plaintext warning before any export, the backup offer of DEC-73 and its return, the
  * inline errors of the password dialogs, the outcomes of the lock toggles, the saved dialog key, the theme choice
  * of ui.md § 8.19 (I-73: a write only for a theme the store does not hold or is about to hold, only while the dialog
- * is open, and the `StorageFull` message), and the picture rows of ui.md § 9.9 (I-78 (b)), whose `choose` needs a
- * `Uri` and is `PictureSettingsUiTest`'s.
+ * is open, and the `StorageFull` message), the picture rows of ui.md § 9.9 (I-78 (b)), whose `choose` needs a
+ * `Uri` and is `PictureSettingsUiTest`'s, and the app icon list and confirmation of ui.md § 8.20 (I-82: the guards of
+ * `confirmAppIcon`, each `SwitchOutcome`, and `closing`).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -77,6 +85,7 @@ class SettingsViewModelTest {
     // 11:00 UTC on Nov 17 is already Nov 18 at UTC+14: the backup name uses the local date (testing.md L-08).
     private val time = FakeAppTime(Instant.parse("2026-11-17T11:00:00Z"), ZoneOffset.ofHours(14))
     private val pictures = FakeBackgroundPictures()
+    private val launcherIcons = FakeLauncherIcons()
     private val messages = DefaultAppMessages()
     private val dispatcher = UnconfinedTestDispatcher()
     private val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -101,7 +110,7 @@ class SettingsViewModelTest {
             initializer {
                 SettingsViewModel(
                     handle, requestedBackup, maintenance, lock, settings, notes, external, time, pictures, messages,
-                    applicationScope, AppDispatchers(dispatcher, dispatcher, dispatcher),
+                    applicationScope, AppDispatchers(dispatcher, dispatcher, dispatcher), launcherIcons,
                 )
             }
         },
@@ -633,6 +642,207 @@ class SettingsViewModelTest {
         vm.onLaunchFailed(ExternalKind.PictureAfterUnlock)
         assertEquals(UiText.Error(AppError.FileAccess), vm.uiState.value.message?.text)
         assertEquals(true, vm.uiState.value.message?.isError)
+    }
+
+    @Test
+    fun chooseAppIcon_actsOnlyWhileTheListIsOpen() {
+        val vm = viewModel()
+        vm.chooseAppIcon(AppIcon.Doro)
+        assertNull("no dialog", vm.dialog)
+
+        vm.openTheme()
+        vm.chooseAppIcon(AppIcon.Doro)
+        assertEquals("another dialog", SettingsDialog.Theme, vm.dialog)
+
+        vm.openAppIcon()
+        vm.chooseAppIcon(AppIcon.Doro)
+        assertEquals(SettingsDialog.AppIconConfirm(AppIcon.Doro), vm.dialog)
+        vm.chooseAppIcon(AppIcon.Default) // a second tap before the list is gone
+        assertEquals(SettingsDialog.AppIconConfirm(AppIcon.Doro), vm.dialog)
+        assertEquals(emptyList<FakeLauncherIcons.Switch>(), launcherIcons.switches)
+        assertEquals(0, settings.edits)
+    }
+
+    @Test
+    fun chooseAppIcon_theStoredIcon_closesTheListWithoutTheConfirmation() = runTest {
+        settings.setAppIcon(AppIcon.Doro)
+        val before = settings.edits
+        val handle = SavedStateHandle()
+        val vm = viewModel(handle)
+        vm.openAppIcon()
+        assertEquals("AppIconList", handle.get<String>("settingsDialog"))
+
+        vm.chooseAppIcon(AppIcon.Doro)
+
+        assertNull(vm.dialog)
+        assertNull(handle.get<String>("settingsDialog"))
+        assertEquals(before, settings.edits)
+        assertEquals(emptyList<FakeLauncherIcons.Switch>(), launcherIcons.switches)
+    }
+
+    @Test
+    fun confirmAppIcon_switchesFromTheStoredIcon_thenClosesTheDialog_setsClosing_andStaysBusy() {
+        val handle = SavedStateHandle()
+        val vm = viewModel(handle)
+        openConfirmation(vm, AppIcon.Doro)
+        assertEquals("AppIconConfirm:doro", handle.get<String>("settingsDialog"))
+
+        vm.confirmAppIcon()
+
+        assertEquals(listOf(FakeLauncherIcons.Switch(AppIcon.Doro, previous = AppIcon.Default)), launcherIcons.switches)
+        assertEquals("written through the settings store", AppIcon.Doro, settings.settings.value?.appIcon)
+        assertEquals(1, settings.edits)
+        val state = vm.uiState.value
+        assertNull(state.dialog)
+        assertNull(handle.get<String>("settingsDialog"))
+        assertTrue("closing", state.closing)
+        assertTrue("busy until the app is closed", state.busy)
+        assertNull(state.message)
+    }
+
+    @Test
+    fun confirmAppIcon_actsOnlyWhileItsConfirmationIsOpen_andOnceWhileItsSwitchRuns() {
+        val vm = viewModel()
+        vm.confirmAppIcon()
+        vm.openAppIcon()
+        vm.confirmAppIcon()
+        assertEquals("no confirmation open", emptyList<FakeLauncherIcons.Switch>(), launcherIcons.switches)
+
+        val running = CompletableDeferred<Unit>()
+        launcherIcons.gate = running
+        vm.chooseAppIcon(AppIcon.Doro)
+        vm.confirmAppIcon()
+        assertTrue("busy while the switch runs", vm.uiState.value.busy)
+        vm.confirmAppIcon()
+        vm.dismissDialog()
+        assertEquals("Back does not close it", SettingsDialog.AppIconConfirm(AppIcon.Doro), vm.dialog)
+
+        running.complete(Unit)
+
+        assertEquals("one switch", 1, launcherIcons.switches.size)
+        assertTrue(vm.uiState.value.closing)
+    }
+
+    @Test
+    fun confirmAppIcon_whileMaintenanceRunsOrAsks_doesNothing() {
+        val vm = viewModel()
+        openConfirmation(vm, AppIcon.Doro)
+        val busyStatuses = listOf(
+            MaintenanceStatus.Running(MaintenanceOp.Backup, PipelineStep.EXPORT),
+            MaintenanceStatus.NeedsBackupPassword(retry = false),
+            MaintenanceStatus.NeedsDatabasePassword(error = null),
+            MaintenanceStatus.NeedsBiometricUnlock(),
+            MaintenanceStatus.NeedsConfirmation(RestorePreview(3, 1, 1, KeyMode.PLAIN, encryptionTurnsOff = false)),
+        )
+        for (status in busyStatuses) {
+            maintenance.status.value = status
+            vm.confirmAppIcon()
+            assertEquals("no switch during $status", emptyList<FakeLauncherIcons.Switch>(), launcherIcons.switches)
+        }
+        assertEquals(SettingsDialog.AppIconConfirm(AppIcon.Doro), vm.dialog)
+        assertFalse(vm.uiState.value.busy)
+        assertEquals(AppIcon.Default, settings.settings.value?.appIcon)
+
+        maintenance.status.value =
+            MaintenanceStatus.Finished(MaintenanceOp.Backup, AppResult.Ok(MaintenanceResult.BackupSaved))
+        vm.confirmAppIcon()
+        assertEquals("a finished operation does not block it", 1, launcherIcons.switches.size)
+    }
+
+    @Test
+    fun confirmAppIcon_whileAPictureCopyRuns_doesNothing_andBackStillCloses() {
+        val vm = viewModel()
+        openConfirmation(vm, AppIcon.Doro)
+        pictures.state.value = pictures.state.value.copy(busySlot = PictureSlot.AfterUnlock)
+
+        vm.confirmAppIcon()
+
+        assertEquals("no switch while a picture is copied", emptyList<FakeLauncherIcons.Switch>(), launcherIcons.switches)
+        assertEquals(SettingsDialog.AppIconConfirm(AppIcon.Doro), vm.dialog)
+        assertFalse(vm.uiState.value.busy)
+        assertEquals(AppIcon.Default, settings.settings.value?.appIcon)
+        // Only the switch's own busy state holds the confirmation against Back (ui.md § 8.20).
+        vm.dismissDialog()
+        assertNull(vm.dialog)
+
+        pictures.state.value = pictures.state.value.copy(busySlot = null)
+        openConfirmation(vm, AppIcon.Doro)
+        vm.confirmAppIcon()
+        assertEquals("the copy has ended", 1, launcherIcons.switches.size)
+    }
+
+    @Test
+    fun confirmAppIcon_aViewModelClearedWhileItsSwitchRuns_doesNotCutTheSwitch() {
+        val running = CompletableDeferred<Unit>()
+        launcherIcons.gate = running
+        val vm = viewModel()
+        openConfirmation(vm, AppIcon.Doro)
+        vm.confirmAppIcon()
+
+        store.clear() // Settings left while the switch runs
+        running.complete(Unit)
+
+        assertEquals("the switch wrote its icon", listOf(AppIcon.Doro), launcherIcons.writes)
+        assertEquals(AppIcon.Doro, settings.settings.value?.appIcon)
+    }
+
+    @Test
+    fun confirmAppIcon_ofTheStoredIcon_closesWithoutASwitchOrAWrite() {
+        val handle = SavedStateHandle()
+        openConfirmation(viewModel(handle), AppIcon.Doro)
+        store.clear()
+        runBlocking { settings.setAppIcon(AppIcon.Doro) } // the switch was done before the restore
+        val edits = settings.edits
+        val vm = viewModel(handle)
+        assertEquals(SettingsDialog.AppIconConfirm(AppIcon.Doro), vm.dialog)
+
+        vm.confirmAppIcon()
+
+        assertNull(vm.dialog)
+        assertEquals(emptyList<FakeLauncherIcons.Switch>(), launcherIcons.switches)
+        assertEquals(edits, settings.edits)
+        assertFalse(vm.uiState.value.closing)
+        assertFalse(vm.uiState.value.busy)
+    }
+
+    @Test
+    fun confirmAppIcon_writeFailed_closesTheDialog_withTheStorageText_asLong() {
+        launcherIcons.outcome = SwitchOutcome.WriteFailed
+        val vm = viewModel()
+        openConfirmation(vm, AppIcon.Doro)
+
+        vm.confirmAppIcon()
+
+        val state = vm.uiState.value
+        assertNull(state.dialog)
+        assertFalse(state.busy)
+        assertFalse(state.closing)
+        assertEquals(UiText.Error(AppError.StorageFull), state.message?.text)
+        assertEquals(true, state.message?.isError)
+        assertEquals(AppIcon.Default, settings.settings.value?.appIcon)
+    }
+
+    @Test
+    fun confirmAppIcon_notSwitched_closesTheDialog_withTheFailedText_asLong() {
+        launcherIcons.outcome = SwitchOutcome.NotSwitched
+        val vm = viewModel()
+        openConfirmation(vm, AppIcon.Doro)
+
+        vm.confirmAppIcon()
+
+        val state = vm.uiState.value
+        assertNull(state.dialog)
+        assertFalse(state.busy)
+        assertFalse(state.closing)
+        assertEquals(UiText.Res(R.string.app_icon_failed), state.message?.text)
+        assertEquals(true, state.message?.isError)
+        assertEquals(listOf(FakeLauncherIcons.Switch(AppIcon.Doro, previous = AppIcon.Default)), launcherIcons.switches)
+    }
+
+    private fun openConfirmation(vm: SettingsViewModel, icon: AppIcon) {
+        vm.openAppIcon()
+        vm.chooseAppIcon(icon)
+        assertEquals(SettingsDialog.AppIconConfirm(icon), vm.dialog)
     }
 
     private class ScriptedMaintenance : DbMaintenance by unused() {

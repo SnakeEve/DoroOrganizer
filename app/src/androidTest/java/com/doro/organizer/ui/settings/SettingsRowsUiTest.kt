@@ -229,20 +229,22 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
     }
 
     /**
-     * ui.md § 9.1: last Security row < Appearance < Theme < Picture before unlock < Picture after unlock < About (I-73,
-     * SPEC T42, T43).
+     * ui.md § 9.1: last Security row < Appearance < Theme < Picture before unlock < Picture after unlock < App icon <
+     * About (I-73, SPEC T42, T43, T46).
      */
     @Test
     fun theAppearanceRows_followTheOrderOfTheLayout() {
         openSettings()
         ui.awaitTag(BEFORE.row)
         ui.awaitTag(AFTER.row)
+        ui.awaitTag(APP_ICON)
         val tops = listOf(
             "Encrypt backups" to compose.onNodeWithTag(ENCRYPT_BACKUPS).unclippedTop(),
             SECTION_APPEARANCE to compose.onNode(hasHeadingText(SECTION_APPEARANCE)).unclippedTop(),
             "Theme" to compose.onNodeWithTag(THEME).unclippedTop(),
             BEFORE.title to compose.onNodeWithTag(BEFORE.row).unclippedTop(),
             AFTER.title to compose.onNodeWithTag(AFTER.row).unclippedTop(),
+            "App icon" to compose.onNodeWithTag(APP_ICON).unclippedTop(),
             SECTION_ABOUT to compose.onNode(hasHeadingText(SECTION_ABOUT)).unclippedTop(),
         )
         val inLayoutOrder = tops.sortedBy { it.second }.map { it.first }
@@ -392,6 +394,7 @@ class SettingsRowsUiTest : ScriptedGateComposeTest() {
         const val ENCRYPT_BACKUPS = "settings_encrypt_backups"
         const val NO_SCREEN_LOCK = "settings_no_screen_lock"
         const val THEME = "settings_theme"
+        const val APP_ICON = "settings_app_icon"
 
         // Literals copied from ui.md § 11.
         const val SECTION_BACKUP = "Backup and restore"

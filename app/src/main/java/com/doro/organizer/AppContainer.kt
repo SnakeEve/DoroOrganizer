@@ -162,7 +162,7 @@ open class AppContainer(protected val app: Application) : UiGraph {
     }
 
     /** The only switch of the launcher aliases, the app icon of DEC-119 (4). */
-    open val launcherIcons: LauncherIcons by lazy { DefaultLauncherIcons(PackageManagerAliasStates(app), dispatchers) }
+    override val launcherIcons: LauncherIcons by lazy { DefaultLauncherIcons(PackageManagerAliasStates(app), dispatchers) }
 
     /** The theme whose splash style this process last set; outlives every activity (DEC-117 (5)). */
     open val splashThemeRecord: SplashThemeRecord by lazy { SplashThemeRecord() }

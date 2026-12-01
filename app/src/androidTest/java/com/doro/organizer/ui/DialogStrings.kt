@@ -72,6 +72,16 @@ internal val DIALOG_STRINGS: List<TableString> = listOf(
     TableString.Single(R.string.theme_default, "Default"),
     TableString.Single(R.string.theme_ark, "Ark"),
     TableString.Single(R.string.theme_doro, "Doro"),
+    TableString.Single(R.string.app_icon_title, "App icon"),
+    TableString.Single(R.string.app_icon_default, "Default"),
+    TableString.Single(R.string.app_icon_doro, "Doro"),
+    TableString.Single(R.string.app_icon_confirm_title, "Change the app icon?"),
+    TableString.Single(
+        R.string.app_icon_confirm_body,
+        "The app closes to change its icon. Open it again from the new icon; it can take a few seconds to appear, " +
+            "and your home screen may put it in another place.",
+    ),
+    TableString.Single(R.string.app_icon_confirm, "Change and close"),
     TableString.Single(R.string.lock_auto_off_title, "Biometric lock turned off"),
     TableString.Single(
         R.string.lock_auto_off_body,
@@ -276,8 +286,8 @@ internal val DIALOG_STRINGS: List<TableString> = listOf(
     TableString.Single(
         R.string.erase_body,
         "All notes, people and projects, the encryption key and the security settings will be deleted from " +
-            "this device. The theme and any background pictures stay; you can remove the pictures in Settings " +
-            "afterwards. This cannot be undone.",
+            "this device. The theme, the app icon and any background pictures stay; you can remove the pictures " +
+            "in Settings afterwards. This cannot be undone.",
     ),
     TableString.Single(R.string.erase_prompt, "Type %1\$s to confirm"),
     TableString.Single(R.string.erase_word, "ERASE"),

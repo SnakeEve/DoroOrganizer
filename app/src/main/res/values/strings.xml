@@ -278,7 +278,7 @@
     <string name="forgot_body">The password cannot be recovered or reset, and without it the data in this app cannot be opened.\n\nYou can erase all data and start over. Afterwards you can restore a backup from Settings; an encrypted backup needs the password it was made with.</string>
     <string name="action_erase_start_over">Erase all data and start over</string>
     <string name="erase_title">Erase all data?</string>
-    <string name="erase_body">All notes, people and projects, the encryption key and the security settings will be deleted from this device. The theme and any background pictures stay; you can remove the pictures in Settings afterwards. This cannot be undone.</string>
+    <string name="erase_body">All notes, people and projects, the encryption key and the security settings will be deleted from this device. The theme, the app icon and any background pictures stay; you can remove the pictures in Settings afterwards. This cannot be undone.</string>
     <string name="erase_prompt">Type %1$s to confirm</string>
     <string name="erase_word">ERASE</string>
     <string name="action_erase">Erase all data</string>
@@ -374,6 +374,13 @@
     <string name="a11y_remove_picture_after">Remove the picture after unlock</string>
     <string name="picture_set">Picture set</string>
     <string name="picture_removed">Picture removed</string>
+    <string name="app_icon_title">App icon</string>
+    <string name="app_icon_default">Default</string>
+    <string name="app_icon_doro">Doro</string>
+    <string name="app_icon_confirm_title">Change the app icon?</string>
+    <string name="app_icon_confirm_body">The app closes to change its icon. Open it again from the new icon; it can take a few seconds to appear, and your home screen may put it in another place.</string>
+    <string name="app_icon_confirm">Change and close</string>
+    <string name="app_icon_failed">The app icon could not be changed.</string>
     <string name="about_version_title">Version</string>
     <string name="open_source_notices">Open-source notices</string>
     <string name="open_source_notices_summary">Licenses of the libraries in this app, including SQLCipher</string>

@@ -30,6 +30,7 @@ import com.doro.organizer.data.maintenance.MaintenanceStatus
 import com.doro.organizer.data.maintenance.OperationRun
 import com.doro.organizer.data.maintenance.PipelineStep
 import com.doro.organizer.data.maintenance.StartupDecision
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.BatchResult
 import com.doro.organizer.model.DateFilter
 import com.doro.organizer.model.DeleteImpact
@@ -80,6 +81,7 @@ import com.doro.organizer.ui.notes.NoteListUiState
 import com.doro.organizer.ui.notes.PerspectiveSpec
 import com.doro.organizer.ui.notes.Primary
 import com.doro.organizer.ui.settings.PictureRows
+import com.doro.organizer.ui.settings.SettingsDialog
 import com.doro.organizer.ui.settings.SettingsUiState
 import java.time.LocalDate
 import java.io.IOException
@@ -589,10 +591,21 @@ class RedactionTest {
                 "PixelSize(2079x2772)",
                 "InvalidPicture(reason=UnsupportedFormat)",
                 "PictureRows(before=Chosen, after=None, busySlot=AfterUnlock)",
-                "SettingsUiState(keyMode=null, dialog=null, busy=false, dialogError=null, message=null, " +
+                "SettingsUiState(keyMode=null, dialog=null, busy=false, closing=false, dialogError=null, message=null, " +
                     "pictures=PictureRows(before=Chosen, after=None, busySlot=AfterUnlock))",
             ),
             printed,
+        )
+    }
+
+    /** The app icon's Settings state (DEC-119 (6)): enums and flags only. */
+    @Test
+    fun appIconTypes_printEnumsAndFlagsOnly() {
+        assertEquals("AppIconConfirm(icon=Doro)", SettingsDialog.AppIconConfirm(AppIcon.Doro).toString())
+        assertEquals(
+            "SettingsUiState(keyMode=null, dialog=AppIconList, busy=true, closing=true, dialogError=null, " +
+                "message=null, pictures=null)",
+            SettingsUiState(dialog = SettingsDialog.AppIconList, busy = true, closing = true).toString(),
         )
     }
 }

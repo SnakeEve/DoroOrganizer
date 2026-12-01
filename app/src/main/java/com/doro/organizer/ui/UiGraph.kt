@@ -4,6 +4,7 @@ import android.view.View
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.external.ExternalActivities
+import com.doro.organizer.core.launcher.LauncherIcons
 import com.doro.organizer.core.messages.AppMessages
 import com.doro.organizer.core.time.AppTime
 import com.doro.organizer.data.EntityRepository
@@ -49,6 +50,9 @@ interface UiGraph : GateGraph {
 
     /** The background pictures' state (DEC-118): `DoroRoot` and Settings; never a gate screen's. */
     val backgroundPictures: BackgroundPictures
+
+    /** The switch of the launcher aliases, the app icon of DEC-119 (4); only Settings uses it. */
+    val launcherIcons: LauncherIcons
 }
 
 val LocalUiGraph = staticCompositionLocalOf<UiGraph> { error("MainActivity provides the UiGraph") }

@@ -1,5 +1,6 @@
 package com.doro.organizer.ui.settings
 
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.security.AuthPurpose
 
@@ -69,11 +70,20 @@ sealed interface SettingsDialog {
 
     /** The theme choice (ui.md § 8.19); it shows the stored theme and never saves a pending one. */
     data object Theme : SettingsDialog
+
+    /** The app icon choice (ui.md § 8.20); it shows the stored icon. */
+    data object AppIconList : SettingsDialog
+
+    /** "Change the app icon?" before the switch to [icon], which closes the app (ui.md § 8.20, DEC-119 (6)). */
+    data class AppIconConfirm(val icon: AppIcon) : SettingsDialog {
+        override fun toString() = "AppIconConfirm(icon=$icon)"
+    }
 }
 
 private const val PLAIN_WARNING = "PlainBackupWarning"
 private const val BACKUP_PASSWORD = "BackupPassword"
 private const val KEY_CHANGE = "KeyChange"
+private const val APP_ICON_CONFIRM = "AppIconConfirm"
 private const val SHARE = "share"
 private const val DOCUMENT = "document"
 
@@ -88,6 +98,8 @@ internal fun SettingsDialog.toKey(): String = when (this) {
     SettingsDialog.LockOffPassword -> "LockOffPassword"
     SettingsDialog.Notices -> "Notices"
     SettingsDialog.Theme -> "Theme"
+    SettingsDialog.AppIconList -> "AppIconList"
+    is SettingsDialog.AppIconConfirm -> "$APP_ICON_CONFIRM:${icon.key}"
 }
 
 /** The [SettingsDialog] of a saved [key]; null for none, or for a key this version does not know. */
@@ -104,6 +116,9 @@ internal fun settingsDialogOf(key: String?): SettingsDialog? {
         "LockOffPassword" -> SettingsDialog.LockOffPassword
         "Notices" -> SettingsDialog.Notices
         "Theme" -> SettingsDialog.Theme
+        "AppIconList" -> SettingsDialog.AppIconList
+        // Not AppIcon.fromKey, which reads an unknown key as Default: an unknown key opens no dialog.
+        APP_ICON_CONFIRM -> AppIcon.entries.firstOrNull { it.key == arg }?.let(SettingsDialog::AppIconConfirm)
         else -> null
     }
 }

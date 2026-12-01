@@ -13,6 +13,8 @@ import com.doro.organizer.core.coroutines.AppDispatchers
 import com.doro.organizer.core.external.ExternalActivities
 import com.doro.organizer.core.external.ExternalKind
 import com.doro.organizer.core.external.ExternalRequest
+import com.doro.organizer.core.launcher.LauncherIcons
+import com.doro.organizer.core.launcher.SwitchOutcome
 import com.doro.organizer.core.messages.AppMessages
 import com.doro.organizer.core.messages.UiText
 import com.doro.organizer.core.messages.UserMessage
@@ -23,6 +25,8 @@ import com.doro.organizer.data.NoteRepository
 import com.doro.organizer.data.maintenance.DbMaintenance
 import com.doro.organizer.data.maintenance.MaintenanceOrigin
 import com.doro.organizer.data.maintenance.MaintenanceResult
+import com.doro.organizer.data.maintenance.MaintenanceStatus
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.KeyMode
 import com.doro.organizer.model.PictureSlot
@@ -52,7 +56,8 @@ import kotlinx.coroutines.launch
  * without database access, plus the open dialog. [busy]: a call of the open dialog or of a switch runs, so its buttons
  * are disabled (ui.md § 8.1). [dialogError]: the `WrongPassword` or `Throttled` of the open password dialog.
  * [retryAtElapsedMs]: the running password backoff of the settings, clamped as every other reader clamps it.
- * [pictures]: the picture rows' statuses (ui.md § 9.9).
+ * [pictures]: the picture rows' statuses (ui.md § 9.9). [closing]: the app icon was switched, so the screen closes the
+ * app (ui.md § 8.20); like [busy], never saved.
  */
 data class SettingsUiState(
     val settings: Settings? = null,
@@ -64,10 +69,11 @@ data class SettingsUiState(
     val dialogError: AppError? = null,
     val message: UserMessage? = null,
     val pictures: PictureRows? = null,
+    val closing: Boolean = false,
 ) {
     // Flags, enums and ids only (DEC-70); the settings hold no user data, but their values add nothing to a log.
-    override fun toString() = "SettingsUiState(keyMode=$keyMode, dialog=$dialog, busy=$busy, dialogError=$dialogError, " +
-        "message=$message, pictures=$pictures)"
+    override fun toString() = "SettingsUiState(keyMode=$keyMode, dialog=$dialog, busy=$busy, closing=$closing, " +
+        "dialogError=$dialogError, message=$message, pictures=$pictures)"
 }
 
 /** What the picture rows show (ui.md § 9.8): each slot's status and the slot in work, never a bitmap (DEC-118). */
@@ -78,9 +84,9 @@ data class PictureRows(val before: PictureStatus, val after: PictureStatus, val 
 /**
  * Settings (ui.md § 9): backup, restore, the key changes of ui.md § 8.8 with the backup offer of DEC-73, the biometric
  * lock with its password dialogs (ui.md § 8.14, § 8.16), screenshot protection, Encrypt backups, the theme
- * (ui.md § 8.19) and the background pictures (ui.md § 9.9). Outcomes of `DbMaintenance` operations reach the user
- * through the maintenance status host, never through this ViewModel (ui.md § 2.4). Passwords pass through as arrays
- * the receiver owns and zeroes; none is ever kept here (DEC-64).
+ * (ui.md § 8.19), the background pictures (ui.md § 9.9) and the app icon (ui.md § 8.20). Outcomes of `DbMaintenance`
+ * operations reach the user through the maintenance status host, never through this ViewModel (ui.md § 2.4). Passwords
+ * pass through as arrays the receiver owns and zeroes; none is ever kept here (DEC-64).
  */
 class SettingsViewModel(
     private val handle: SavedStateHandle,
@@ -95,6 +101,7 @@ class SettingsViewModel(
     private val appMessages: AppMessages,
     private val applicationScope: CoroutineScope,
     private val dispatchers: AppDispatchers,
+    private val launcherIcons: LauncherIcons,
 ) : ViewModel() {
     private val state = MutableStateFlow(SettingsUiState(dialog = settingsDialogOf(handle[KEY_DIALOG])))
     val uiState: StateFlow<SettingsUiState> = state.asStateFlow()
@@ -432,6 +439,53 @@ class SettingsViewModel(
         }
     }
 
+    // App icon (ui.md § 8.20, DEC-119 (6))
+
+    fun openAppIcon() = setDialog(SettingsDialog.AppIconList)
+
+    /**
+     * A tap on [icon] in the app icon list: the stored icon closes it, the other opens the confirmation. Only while the
+     * list is open, so a second tap before it is gone does nothing.
+     */
+    fun chooseAppIcon(icon: AppIcon) {
+        if (state.value.dialog != SettingsDialog.AppIconList) return
+        setDialog(if (icon == state.value.settings?.appIcon) null else SettingsDialog.AppIconConfirm(icon))
+    }
+
+    /**
+     * "Change and close": stores the confirmed icon and switches the launcher aliases to it (DEC-119 (4)), then sets
+     * [SettingsUiState.closing], keeping [SettingsUiState.busy] until the app is closed. Only while the confirmation is
+     * open, no call of it runs, no maintenance operation runs or asks, and no picture operation runs. A confirmation of
+     * the stored icon, restored after its switch was done, closes without a write. The switch runs in
+     * `applicationScope` (architecture.md § Threading, ui.md § 8.20), so leaving Settings cannot cut it between its
+     * write and its aliases (DEC-119 (4)).
+     */
+    fun confirmAppIcon() {
+        val current = state.value
+        val dialog = current.dialog as? SettingsDialog.AppIconConfirm ?: return
+        val stored = current.settings?.appIcon ?: return
+        if (current.busy || !maintenanceAtRest() || current.pictures?.busySlot != null) return
+        if (dialog.icon == stored) {
+            setDialog(null)
+            return
+        }
+        state.update { it.copy(busy = true) }
+        applicationScope.launch(dispatchers.main) {
+            val outcome = launcherIcons.switchTo(dialog.icon, previous = stored) { settingsStore.setAppIcon(it) }
+            val failure = when (outcome) {
+                SwitchOutcome.Switched -> null
+                SwitchOutcome.WriteFailed -> UserMessage.error(AppError.StorageFull)
+                SwitchOutcome.NotSwitched -> UserMessage.of(UiText.Res(R.string.app_icon_failed), isError = true)
+            }
+            setDialog(null)
+            state.update { if (failure == null) it.copy(closing = true) else it.copy(busy = false, message = failure) }
+        }
+    }
+
+    private fun maintenanceAtRest(): Boolean = maintenance.status.value.let {
+        it == MaintenanceStatus.Idle || it is MaintenanceStatus.Finished
+    }
+
     /**
      * A failed DataStore write is a full disk (`SettingsStore`); the switch keeps showing the stored value, and
      * [onFailure] runs before the message.
@@ -484,6 +538,7 @@ fun settingsFactory(graph: UiGraph, requestedBackup: Boolean) = viewModelFactory
             graph.appMessages,
             graph.applicationScope,
             graph.dispatchers,
+            graph.launcherIcons,
         )
     }
 }

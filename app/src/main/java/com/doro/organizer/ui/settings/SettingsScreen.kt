@@ -1,6 +1,7 @@
 package com.doro.organizer.ui.settings
 
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import com.doro.organizer.ui.common.MessageEffect
 import com.doro.organizer.ui.common.hostViewOf
 import com.doro.organizer.ui.navigation.LocalIsTopEntry
 import com.doro.organizer.ui.navigation.Navigator
+import kotlinx.coroutines.flow.first
 
 /** The widest the Settings column grows (ui.md § 9.1). */
 private val SETTINGS_MAX_WIDTH = 720.dp
@@ -69,7 +71,7 @@ private val DOCUMENT_KINDS = setOf(
  * results of `ExternalActivities` while it is the top entry, which also means the gate is not locked (architecture.md
  * § Result launchers). Its own dialogs give way to a dialog of the maintenance status host and to the maintenance
  * overlay. [startBackup]: opened by "Back up now" of the kekBroken notice, so "Backup all data" runs once (ui.md
- * § 2.4).
+ * § 2.4). Once the app icon has been switched it closes the app and removes it from Recents (ui.md § 8.20).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +86,13 @@ fun SettingsScreen(navigator: Navigator, startBackup: Boolean) {
     }
     DocumentResults(graph, vm, isTop)
     MessageEffect(state.message, graph, vm::onMessageShown)
+    val activity = LocalActivity.current
+    LaunchedEffect(vm, activity) {
+        // From the flow, not the lifecycle-bound state: a switch that ends while the app is stopped closes it too. The
+        // process lives on (DONT_KILL_APP): the next open is a return from the background (DEC-119 (6)).
+        vm.uiState.first { it.closing }
+        activity?.finishAndRemoveTask()
+    }
 
     val title = stringResource(R.string.settings_title)
     Scaffold(
@@ -280,7 +289,8 @@ private fun BiometricRow(state: SettingsUiState, mode: KeyMode, oldRecents: Bool
 
 /**
  * The Theme row (ui.md § 9.1, DEC-117 (7)), which names the stored theme and so waits for the settings, then the
- * "Picture before unlock" and "Picture after unlock" rows (DEC-118), each waiting until its slot has been read.
+ * "Picture before unlock" and "Picture after unlock" rows (DEC-118), each waiting until its slot has been read, and
+ * last the App icon row (DEC-119 (6)), which names the stored icon.
  */
 @Composable
 private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
@@ -301,6 +311,15 @@ private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
         if (rows.after != PictureStatus.Unknown) {
             PictureRow(AFTER_UNLOCK_ROW, rows, onChoose = vm::choosePicture, onRemove = vm::removePicture)
         }
+    }
+    state.settings?.let { settings ->
+        ActionRow(
+            R.drawable.ic_apps,
+            stringResource(R.string.app_icon_title),
+            stringResource(appIconName(settings.appIcon)),
+            "settings_app_icon",
+            vm::openAppIcon,
+        )
     }
 }
 
@@ -379,6 +398,17 @@ private fun SettingsDialogs(graph: UiGraph, state: SettingsUiState, vm: Settings
         SettingsDialog.Notices -> OpenSourceNoticesDialog(graph.dispatchers, onClose = vm::dismissDialog)
         SettingsDialog.Theme -> state.settings?.let { settings ->
             ThemeDialog(settings.theme, onChoose = vm::chooseTheme, onDismiss = vm::dismissDialog)
+        }
+        SettingsDialog.AppIconList -> state.settings?.let { settings ->
+            AppIconDialog(settings.appIcon, onChoose = vm::chooseAppIcon, onDismiss = vm::dismissDialog)
+        }
+        is SettingsDialog.AppIconConfirm -> state.settings?.let {
+            AppIconConfirmDialog(
+                dialog.icon,
+                busy = state.busy || state.pictures?.busySlot != null,
+                onConfirm = vm::confirmAppIcon,
+                onDismiss = vm::dismissDialog,
+            )
         }
     }
 }

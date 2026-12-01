@@ -5,7 +5,7 @@ import org.junit.Test
 
 class DexLogScannerTest {
     private val names = mapOf("a.b" to "androidx.core.Foo", "c.d" to "com.doro.organizer.data.Bar")
-    private val scanner = DexLogScanner { names[it] ?: it }
+    private val scanner = DexLogScanner({ names[it] ?: it }) { _, _, _ -> emptySet() }
 
     private fun scan(vararg lines: String) = scanner.violations(lines.asSequence())
 
@@ -65,5 +65,64 @@ class DexLogScannerTest {
             "|0001: invoke-static {v0}, Landroid/util/LogPrinter;.println:(Ljava/lang/String;)V // method@1e70",
         )
         assertEquals(emptyList<String>(), found)
+    }
+
+    /**
+     * R8 merges lambdas of unrelated classes into one synthesized class named after one of them, moves methods and
+     * inlines across classes: a use is judged by the origins of its line, from the method's line table, and is app code
+     * when any of them is, whatever class it sits in.
+     */
+    @Test
+    fun aUse_isJudgedByTheOriginsOfItsLine() {
+        val origins = mapOf(
+            // Library code only, in an app-named class: not app code.
+            Triple("c.d", "h", 40) to setOf("androidx.compose.ui.text.SaversKt"),
+            // App code in its own class, with library code inlined into it.
+            Triple("c.d", "m", 12) to setOf("kotlin.jvm.internal.Intrinsics", "com.doro.organizer.data.Bar"),
+            // App code in a library class, alone or inlined into a library method.
+            Triple("a.b", "h", 7) to setOf("com.doro.organizer.ui.Baz"),
+            Triple("a.b", "h", 8) to setOf("androidx.lifecycle.Lib", "com.doro.organizer.ui.Qux"),
+        )
+        val scanner = DexLogScanner({ names[it] ?: it }) { dexClass, method, line ->
+            origins[Triple(dexClass, method, line)].orEmpty()
+        }
+        val found = scanner.violations(
+            sequenceOf(
+                "  Class descriptor  : 'Lc/d;'",
+                "2ca36c:                                        |[2ca36c] c.d.h:(Ljava/lang/Object;)Ljava/lang/Object;",
+                "2ca3ca: 6203 2a1d                              |0027: sget-object v3, Ljava/lang/System;.err:Ljava/io/PrintStream; // field@1d2a",
+                "      positions     :",
+                "        0x0000 line=1",
+                "        0x0027 line=40",
+                "        0x0028 line=41",
+                "      locals        :",
+                "2ca500:                                        |[2ca500] c.d.k:()V",
+                "2ca510: 6200 2a1d                              |0000: sget-object v0, Ljava/lang/System;.out:Ljava/io/PrintStream; // field@1d2b",
+                "      positions     :",
+                "        0x0000 line=3",
+                "2ca600:                                        |[2ca600] c.d.m:()V",
+                "2ca610: 6e10 0101 0000                         |0000: invoke-virtual {v0}, Ljava/lang/Exception;.printStackTrace:()V // method@0101",
+                "      positions     :",
+                "        0x0000 line=12",
+                "  Class descriptor  : 'La/b;'",
+                "0abc00:                                        |[0abc00] a.b.h:()V",
+                "0abc10: 6200 2a1d                              |0002: sget-object v0, Ljava/lang/System;.out:Ljava/io/PrintStream; // field@1d2b",
+                "0abc14: 6201 2a1c                              |0004: sget-object v1, Ljava/lang/System;.err:Ljava/io/PrintStream; // field@1d2a",
+                "      positions     :",
+                "        0x0000 line=6",
+                "        0x0002 line=7",
+                "        0x0004 line=8",
+            ),
+        )
+        assertEquals(
+            listOf(
+                // Line 3 of c.d.k has no mapped origin: the dex class stands for it.
+                "com.doro.organizer.data.Bar reads System.out",
+                "com.doro.organizer.data.Bar calls printStackTrace",
+                "com.doro.organizer.ui.Baz reads System.out",
+                "com.doro.organizer.ui.Qux reads System.err",
+            ),
+            found,
+        )
     }
 }

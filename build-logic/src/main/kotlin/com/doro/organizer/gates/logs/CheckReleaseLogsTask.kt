@@ -49,7 +49,8 @@ abstract class CheckReleaseLogsTask @Inject constructor(private val exec: ExecOp
     @TaskAction
     fun check() {
         val originalNames = mappingFile.get().asFile.useLines(block = R8Outputs::originalClassNames)
-        val scanner = DexLogScanner { originalNames[it] ?: it }
+        val lineOrigins = mappingFile.get().asFile.useLines(block = LineOrigins::read)
+        val scanner = DexLogScanner({ originalNames[it] ?: it }, lineOrigins::of)
         val violations = buildList {
             if (!r8Configuration.get().asFile.useLines(block = R8Outputs::hasLogStrippingRule)) {
                 add("the R8 configuration lacks '${R8Outputs.LOG_STRIPPING_RULE}' (DEC-70)")

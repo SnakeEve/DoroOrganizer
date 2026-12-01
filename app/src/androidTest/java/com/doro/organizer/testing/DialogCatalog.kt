@@ -6,6 +6,7 @@ import com.doro.organizer.core.messages.UiText
 import com.doro.organizer.core.result.AppError
 import com.doro.organizer.core.time.AppTime
 import com.doro.organizer.data.maintenance.RestorePreview
+import com.doro.organizer.model.AppIcon
 import com.doro.organizer.model.AppTheme
 import com.doro.organizer.model.EntityKind
 import com.doro.organizer.model.KeyMode
@@ -19,6 +20,8 @@ import com.doro.organizer.ui.gate.EraseDialog
 import com.doro.organizer.ui.gate.PasswordResetDialog
 import com.doro.organizer.ui.gate.StartFreshDialog
 import com.doro.organizer.ui.notes.RenameEntityDialog
+import com.doro.organizer.ui.settings.AppIconConfirmDialog
+import com.doro.organizer.ui.settings.AppIconDialog
 import com.doro.organizer.ui.settings.BackupOfferDialog
 import com.doro.organizer.ui.settings.BackupPasswordDialog
 import com.doro.organizer.ui.settings.KeyChangeDialog
@@ -34,9 +37,9 @@ class CatalogDialog(val name: String, val security: Boolean, val content: @Compo
 
 /**
  * Every dialog of ui.md § 8–§ 10 that a test can show alone, each in a typical state: the security dialogs of
- * security.md § 9.4, which hide overlays, then the others, the rename and the shared delete dialog of DEC-113 and
- * the theme dialog of DEC-117 among them. The shell's dialogs need the shell (`visitShellDialogs`), and the list's
- * and the editor's need their screens (`visitListWindows`).
+ * security.md § 9.4, which hide overlays, then the others, the rename and the shared delete dialog of DEC-113, the
+ * theme dialog of DEC-117 and the app icon list and confirmation of DEC-119 among them. The shell's dialogs need the
+ * shell (`visitShellDialogs`), and the list's and the editor's need their screens (`visitListWindows`).
  */
 fun dialogCatalog(appTime: AppTime, dispatchers: AppDispatchers): List<CatalogDialog> =
     KeyFlow.entries.map { flow -> CatalogDialog("key change $flow", security = true) { KeyChange(flow, appTime) } } +
@@ -96,6 +99,10 @@ fun dialogCatalog(appTime: AppTime, dispatchers: AppDispatchers): List<CatalogDi
                 EntityDeleteDialog(EntityKind.Person, CATALOG_NAME, n = 12, m = 4, onConfirm = {}, onDismiss = {})
             },
             CatalogDialog("theme", security = false) { ThemeDialog(AppTheme.Ark, onChoose = {}, onDismiss = {}) },
+            CatalogDialog("app_icon", security = false) { AppIconDialog(AppIcon.Doro, onChoose = {}, onDismiss = {}) },
+            CatalogDialog("app_icon_confirm", security = false) {
+                AppIconConfirmDialog(AppIcon.Doro, busy = false, onConfirm = {}, onDismiss = {})
+            },
         )
 
 /** The dialog of [flow] from the mode it starts in; the current password is asked in `PASSWORD` mode. */

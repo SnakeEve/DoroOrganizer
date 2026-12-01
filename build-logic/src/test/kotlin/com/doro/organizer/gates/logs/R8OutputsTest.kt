@@ -39,4 +39,90 @@ class R8OutputsTest {
             R8Outputs.originalClassNames(mapping),
         )
     }
+
+    /**
+     * The merged lambda of the T46 build: Compose's locale parsing, inlined into a class that R8 synthesized and named
+     * after a DAO. The synthesized frames are no origin.
+     */
+    @Test
+    fun lineOrigins_skipTheFramesInAClassThatR8Synthesized() {
+        val synthesized = "      # {\"id\":\"com.android.tools.r8.synthesized\"}"
+        val mapping = sequenceOf(
+            "com.doro.organizer.data.db.ProjectDao_Impl\$\$ExternalSyntheticLambda4 -> jy2:",
+            "# {\"id\":\"sourceFile\",\"fileName\":\"R8\$\$SyntheticClass\"}",
+            "# {\"id\":\"com.android.tools.r8.synthesized\"}",
+            "    byte ProjectDao_Impl\$\$ExternalSyntheticLambda4.\$r8\$classId -> f",
+            synthesized,
+            "    1:7:void ProjectDao_Impl\$\$ExternalSyntheticLambda4.<init>(RoomDatabase):0:0 -> <init>",
+            synthesized,
+            "    40:41:java.util.Locale androidx.compose.ui.text.intl.Locale_jvmAndAndroidKt.parseLanguageTag(java.lang.String):64:64 -> h",
+            "    40:41:void androidx.compose.ui.text.intl.Locale.<init>(java.lang.String):35 -> h",
+            "    40:41:androidx.compose.ui.text.intl.Locale androidx.compose.ui.text.SaversKt.LocaleSaver\$lambda\$1(java.lang.Object):566 -> h",
+            "    40:41:java.lang.Object ProjectDao_Impl\$\$ExternalSyntheticLambda4.invoke(java.lang.Object):0 -> h",
+            synthesized,
+            "    42:43:java.util.List com.doro.organizer.data.db.ProjectDao_Impl.observeOptions\$lambda\$0(androidx.sqlite.SQLiteConnection):120:121 -> h",
+            // R8 marks a method it synthesized once, at its first range: the class's own mark is what counts.
+            "    42:43:java.lang.Object ProjectDao_Impl\$\$ExternalSyntheticLambda4.invoke(java.lang.Object):0 -> h",
+            "    44:45:void NoteDao_Impl.count(SQLiteConnection):88 -> h",
+            "    44:45:java.lang.Object ProjectDao_Impl\$\$ExternalSyntheticLambda4.invoke(java.lang.Object):0 -> h",
+            "com.doro.organizer.MainActivity -> com.doro.organizer.MainActivity:",
+            "    1:5:void onCreate(android.os.Bundle):30:34 -> onCreate",
+            "    void onStop() -> onStop",
+            synthesized,
+        )
+        val origins = LineOrigins.read(mapping)
+        assertEquals(
+            "every frame of the merged Compose lambda but its synthesized one, none of them app code",
+            setOf(
+                "androidx.compose.ui.text.intl.Locale_jvmAndAndroidKt",
+                "androidx.compose.ui.text.intl.Locale",
+                "androidx.compose.ui.text.SaversKt",
+            ),
+            origins.of("jy2", "h", 40),
+        )
+        assertEquals(setOf("com.doro.organizer.data.db.ProjectDao_Impl"), origins.of("jy2", "h", 43))
+        assertEquals("only synthesized frames", emptySet<String>(), origins.of("jy2", "<init>", 3))
+        assertEquals(
+            "an unqualified frame is its class's",
+            setOf("com.doro.organizer.MainActivity"),
+            origins.of("com.doro.organizer.MainActivity", "onCreate", 2),
+        )
+        assertEquals(
+            "a class of the same package, written without it",
+            setOf("com.doro.organizer.data.db.NoteDao_Impl"),
+            origins.of("jy2", "h", 44),
+        )
+        assertEquals("no range", emptySet<String>(), origins.of("jy2", "h", 46))
+    }
+
+    /** Every frame counts, so app code shows behind library code and library code does not hide app code. */
+    @Test
+    fun lineOrigins_nameEveryFrame_ofAMovedMethod_andOfInlinedCode() {
+        val mapping = sequenceOf(
+            // The release mapping's moved composable: its residual frame, at line 0, is in the class it was moved to.
+            "androidx.activity.result.contract.ActivityResultContracts\$CreateDocument -> d3:",
+            "    14:168:void com.doro.organizer.ui.notes.NoteListScreenKt.CalendarContent-gMrHQkA(androidx.compose.runtime.Composer,int):397:397 -> a",
+            "    14:168:void ActivityResultContracts\$CreateDocument.CalendarContent-gMrHQkA(GapComposer,int):0 -> a",
+            "com.doro.organizer.data.restore.RestorePipeline -> r9:",
+            "    5:9:java.lang.Object kotlin.coroutines.intrinsics.IntrinsicsKt__IntrinsicsKt.getCOROUTINE_SUSPENDED():57:57 -> c",
+            "    5:9:java.lang.Object run(kotlin.coroutines.Continuation):40 -> c",
+        )
+        val origins = LineOrigins.read(mapping)
+        assertEquals(
+            "an app method moved into a library class",
+            setOf(
+                "com.doro.organizer.ui.notes.NoteListScreenKt",
+                "androidx.activity.result.contract.ActivityResultContracts\$CreateDocument",
+            ),
+            origins.of("d3", "a", 20),
+        )
+        assertEquals(
+            "library code inlined into an app method",
+            setOf(
+                "kotlin.coroutines.intrinsics.IntrinsicsKt__IntrinsicsKt",
+                "com.doro.organizer.data.restore.RestorePipeline",
+            ),
+            origins.of("r9", "c", 5),
+        )
+    }
 }
