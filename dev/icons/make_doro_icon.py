@@ -1,4 +1,4 @@
-"""FF-18: the Doro launcher icon's foreground and monochrome layers, cut from the owner's picture (DEC-119 (7)).
+"""FF-18: the Doro launcher icon's foreground and monochrome layers, cut from the owner's picture (DEC-119 (7), (12)).
 
 Built in for the owner's phone only, never published: the APK is never distributed and the repository stays private.
 Before any publishing, every piece of the Doro icon is removed from the tree and from the git history (DEC-119 (7)):
@@ -37,12 +37,14 @@ RES = ROOT / "app" / "src" / "main" / "res"
 PICTURE_SIZE = (768, 768)
 PICTURE_SHA256 = "1a60fd52abf9c3a384c60c5d1aced12e66518ee45006c0b611c07f84c80b8fd3"
 
-# The 108 dp layer is the source square (-84, -40)-(756, 800): 840 px, 1 dp = 7.78 source px. Its 72 dp visible square
-# (56, 100)-(616, 660) lies inside the picture, and its 66 dp safe circle (centre (336, 380), radius 256.67 px) holds
-# both eyes with their lash and lid tips and the mouth. Outside the picture the layer is transparent, so the white
-# background layer (@color/ic_launcher_doro_background) shows there, only inside the hidden outer 18 dp band.
-SIDE = 840
-OFFSET = (84, 40)  # where the picture's (0, 0) lies on the layer
+# The owner's crop B of X-11 (DEC-119 (12)): the 108 dp layer is the source square (-136, -124)-(872, 884): 1008 px,
+# 1 dp = 9.33 source px. Its 72 dp visible square (32, 44)-(704, 716) lies inside the picture and at least 32 px from
+# its edges: on an edge, resizing would blend in the transparent outside and leave a faint pale line in the icon.
+# Its 66 dp safe circle (centre (368, 380), radius 308 px) holds both eyes with their lash and lid tips and the mouth.
+# Outside the picture the layer is transparent, so the white background layer (@color/ic_launcher_doro_background)
+# shows there, only inside the hidden outer 18 dp band.
+SIDE = 1008
+OFFSET = (136, 124)  # where the picture's (0, 0) lies on the layer
 CLEAR = (255, 255, 255, 0)
 
 # Monochrome alpha from the Rec. 601 luma of the sRGB values: full at Y <= 60, none at Y >= 110. It keeps every ink

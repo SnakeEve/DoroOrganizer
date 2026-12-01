@@ -12,10 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * testing.md I-80, the Doro icon art (DEC-119 (7), SPEC T44): the adaptive icon's XML and background color, and the
- * layers that `dev/icons/make_doro_icon.py` cut from `docs/images/doro.png`, checked against that picture. The crop
- * oracle maps named source points of the picture onto the xxxhdpi layer, so the crop's notation in the docs and the
- * art cannot drift apart.
+ * testing.md I-80, the Doro icon art (DEC-119 (7), (12); SPEC T44, T51): the adaptive icon's XML and background
+ * color, and the layers that `dev/icons/make_doro_icon.py` cut from `docs/images/doro.png`, checked against that
+ * picture. The crop oracle maps named source points of the picture onto the xxxhdpi layer, so the crop's notation in
+ * the docs and the art cannot drift apart.
  */
 class DoroIconArtTest {
     private val res = SourceTree.srcRoot.resolve("main/res")
@@ -91,28 +91,28 @@ class DoroIconArtTest {
             assertEquals("source $source on the 432 px layer", expected, mapped)
             return mapped
         }
-        for ((source, px) in listOf((470 to 199) to (285 to 123), (149 to 250) to (120 to 149))) {
+        for ((source, px) in listOf((470 to 199) to (260 to 138), (149 to 250) to (122 to 160))) {
             val rgb = channels(foreground, at(source, px))
             val hair = listOf(253, 178, 209)
             assertTrue("hair $source: $rgb", rgb.zip(hair).all { (actual, wanted) -> abs(actual - wanted) <= 12 })
         }
-        channels(foreground, at(330 to 469, 213 to 262)).let { rgb ->
+        channels(foreground, at(330 to 469, 200 to 254)).let { rgb ->
             assertTrue("white paper: $rgb", rgb.all { it >= 250 })
         }
-        for ((source, px) in listOf((151 to 316) to (121 to 183), (486 to 396) to (293 to 224))) {
+        for ((source, px) in listOf((151 to 316) to (123 to 189), (486 to 396) to (267 to 223))) {
             val point = at(source, px)
             val rgb = channels(foreground, point)
             assertTrue("ink $source: $rgb", rgb.all { it <= 40 })
             val ink = alpha(monochrome.getRGB(point.first, point.second))
             assertTrue("ink $source: monochrome alpha $ink", ink >= 250)
         }
-        for ((source, px) in listOf((215 to 382) to (154 to 217), (480 to 440) to (290 to 247))) {
+        for ((source, px) in listOf((215 to 382) to (150 to 217), (480 to 440) to (264 to 242))) {
             val point = at(source, px)
             val (r, g, b) = channels(foreground, point)
             assertTrue("iris $source: ($r, $g, $b)", b >= r + 20 && b >= g + 40)
             assertEquals("iris $source: monochrome alpha", 0, alpha(monochrome.getRGB(point.first, point.second)))
         }
-        val outside = listOf((-65 to 380) to (10 to 216), (336 to -30) to (216 to 5), (336 to 786) to (216 to 425))
+        val outside = listOf((-65 to 380) to (30 to 216), (336 to -30) to (202 to 40), (336 to 786) to (202 to 390))
         for ((source, px) in outside) {
             val point = at(source, px)
             assertEquals("outside $source: alpha", 0, alpha(foreground.getRGB(point.first, point.second)))
@@ -130,9 +130,9 @@ class DoroIconArtTest {
         return checkNotNull(ImageIO.read(file)) { "$file: missing or not an image" }
     }
 
-    /** The 108 dp layer is the source square (−84, −40)–(756, 800), 840 px wide, here at 432 px. */
+    /** The 108 dp layer is the source square (−136, −124)–(872, 884), 1008 px wide (SPEC T51), here at 432 px. */
     private fun toLayer(source: Pair<Int, Int>): Pair<Int, Int> =
-        ((source.first + 84) * 432 / 840.0).roundToInt() to ((source.second + 40) * 432 / 840.0).roundToInt()
+        ((source.first + 136) * 432 / 1008.0).roundToInt() to ((source.second + 124) * 432 / 1008.0).roundToInt()
 
     private fun channels(image: BufferedImage, point: Pair<Int, Int>): List<Int> =
         image.getRGB(point.first, point.second).let { listOf(it shr 16 and 0xFF, it shr 8 and 0xFF, it and 0xFF) }
