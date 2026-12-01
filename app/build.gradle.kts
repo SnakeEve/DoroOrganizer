@@ -34,8 +34,8 @@ android {
         targetSdk = providers.gradleProperty("targetSdkOverride").map(String::toInt).getOrElse(35)
         // DEC-115: versionName by the owner's versioning rules, counted from T1; versionCode +1 for every build
         // installed on the owner's phone.
-        versionCode = 3
-        versionName = "2.7.0"
+        versionCode = 4
+        versionName = "2.10.0"
         // qa runs black-box @ReleaseSmoke tests against R8-renamed classes, so it cannot load DoroTestRunner's app.
         testInstrumentationRunner = if (testType == "qa") {
             "androidx.test.runner.AndroidJUnitRunner"
