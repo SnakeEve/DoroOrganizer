@@ -90,6 +90,13 @@ for (const f of files) {
   });
 }
 
+// Every doc must stay plain LF text: a NUL, CR or other control byte makes grep treat the file as binary or hides
+// matches from the documented reading procedure (CLAUDE.md, "Reading the docs").
+for (const f of files) {
+  const m = /[\x00-\x08\x0B-\x1F\x7F]/.exec(texts[f]);
+  if (m) report(`CONTROL BYTE ${f}:${texts[f].slice(0, m.index).split('\n').length}: 0x${m[0].charCodeAt(0).toString(16).padStart(2, '0')} (docs are plain LF text)`);
+}
+
 // DEC-121 (6): budgets of the files every session reads at start-up.
 const bytes = s => Buffer.byteLength(s, 'utf8');
 const budget = (what, n, max) => { if (n > max) report(`BUDGET ${what}: ${n} B > ${max} B (DEC-121)`); return n; };

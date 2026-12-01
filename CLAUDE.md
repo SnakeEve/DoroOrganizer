@@ -4,7 +4,7 @@ Fully offline Android notepad for analysts and team leads. Notes link to any num
 
 **Status:** build in progress; [SPEC.md](SPEC.md) §T shows done (`x`) and open tasks.
 
-**Every main session starts with the checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0**, before any other work, on any machine; subagents and workflow agents skip it unless their task says otherwise.
+**Every main session starts with the checklist in [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) §0**, before any other work, on any machine: read §0 to §2, up to the line `node dev/claude/show-id.js --toc dev/claude/HANDOFF.md 2` gives for `## 3.`. Subagents and workflow agents skip it unless their task says otherwise.
 
 ## Source of truth
 
@@ -14,15 +14,22 @@ Precedence: [docs/decisions.md](docs/decisions.md) > [spec](stakeholder-notepad-
 |---|---|
 | [stakeholder-notepad-spec.md](stakeholder-notepad-spec.md) | Product behavior (cited as §n) |
 | [docs/decisions.md](docs/decisions.md) | Anything: spec corrections, `DEC-nn` rules, open questions, component names |
-| [docs/architecture.md](docs/architecture.md) | Stack, packages, DI, navigation, `SessionGate`, threading, `AppTime` |
+| [docs/architecture.md](docs/architecture.md) | Stack, packages, DI, navigation, `SessionGate`, threading, `AppTime`, error model |
 | [docs/data-layer.md](docs/data-layer.md) | Entities, queries, list order, write rules, transactions, migrations |
 | [docs/ui.md](docs/ui.md) | Screens, interactions, dialogs, strings, accessibility |
 | [docs/security.md](docs/security.md) | Keys, passwords, biometric lock, screenshot protection, manifest, logging |
-| [docs/db-lifecycle.md](docs/db-lifecycle.md) | Database files, open/verify, backup, restore, encryption changes, corruption |
+| [docs/db-lifecycle.md](docs/db-lifecycle.md) | Database files, open/verify, backup, restore, encryption changes, corruption, failure classes and their messages |
 | [docs/testing.md](docs/testing.md) | Test layers, invariant catalog, CI gates, release checklist |
+| [docs/future-features.md](docs/future-features.md) | Planned (waves B and C), deferred and dropped features; small items listed for later |
 | [SPEC.md](SPEC.md) | Build contract: invariants §V, ordered tasks §T with status (format: [FORMAT.md](FORMAT.md)) |
 | [dev/claude/HANDOFF.md](dev/claude/HANDOFF.md) | The current state (§1), owner preferences, how the build is run: per-task pipeline, phone testing, solved pitfalls |
-| [dev/claude/HISTORY.md](dev/claude/HISTORY.md) | What happened when: sessions, runs, installs, past results; grep only, never at start-up (DEC-121) |
+| [dev/claude/HISTORY.md](dev/claude/HISTORY.md) | What happened when: sessions, runs, installs, past results, the owner's old request list (R-n, S-n); grep only, never at start-up (DEC-121) |
+| [README.md](README.md) | What the app is and how to build it, for people |
+
+**Reading the docs.** Most are too big to read whole (Read refuses files over 256 KB and returns about 25,000 tokens per call; one line can hold 26,000 characters). Read the part you need:
+- an id: `node dev/claude/show-id.js <id> [clause [item]]` (DEC-n, Qn, Tn, Vn, Bn, I-n, L-n, M-n, P-n, FF-n, X-n, CS-n, Q-An); `--clauses` lists a DEC's clauses; `--history` also searches dev/claude/HISTORY.md (old request list R-n, S-n);
+- a section: `node dev/claude/show-id.js --toc <file> [depth 1-6]` lists headings with their lines; then Read with `offset` and `limit`;
+- anything else: `grep -n -o '.\{0,200\}<term>.\{0,200\}' docs/*.md SPEC.md stakeholder-notepad-spec.md` first; dev/claude/HISTORY.md only this way.
 
 ## Commands
 
@@ -34,7 +41,7 @@ Precedence: [docs/decisions.md](docs/decisions.md) > [spec](stakeholder-notepad-
                                            # instrumented (device-tests, testing.md § 9), on the phone over USB; wipes only the debug app's data;
                                            # HyperOS asks to confirm a first install (updates pass without a tap); without the filter the @RealBiometric tests wait 60 s each for a finger and fail
 sh dev/claude/phone-cooldown.sh && ./gradlew :app:connectedBenchmarkAndroidTest -PtestBuildType=benchmark -Pandroid.testInstrumentationRunnerArguments.annotation=com.doro.organizer.testing.PerfTest
-                                           # perf on the benchmark build, only on a cool phone (DEC-108)
+                                           # perf on the benchmark build, only on a cool phone (DEC-108); run contract: testing.md § 9 perf, DEC-103
 ./gradlew :app:lintRelease
 ./gradlew :app:verificationGates           # manifest, 16 KB pages, release logs, banned deps (+ build-logic tests)
 sh config/check-schemas.sh                 # Room schema JSON gate
@@ -56,7 +63,7 @@ adb logcat --pid=$(adb shell pidof com.doro.organizer.debug)   # app logs
 11. No destructive migration and no data-loss recovery flags. Every change to a released schema version ships a migration and its test; the schema JSON of every released version is committed and never changed.
 12. Keys and passwords are never hard-coded, logged, or stored in preferences, `SavedStateHandle` or navigation keys. Hold them in `ByteArray`/`CharArray` and zero them after use.
 13. Hard deletes only. No history, undo or deduplication.
-14. All text comes from `strings.xml`. Spec strings are verbatim: "(No data)", "Orphaned", "Overdue" and the §4 content descriptions.
+14. All text comes from `strings.xml`. Spec strings are verbatim: "(No data)", "Orphaned", "Overdue" and the §4 content descriptions (DEC-55; list: ui.md § 11; test: I-34).
 
 ## Conventions
 
